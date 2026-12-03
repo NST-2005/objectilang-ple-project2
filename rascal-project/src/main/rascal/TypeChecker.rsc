@@ -2,17 +2,46 @@ module TypeChecker
 
 import AST;
 import List;
+import ParseTree;
+import String;
+import Message;
+import Node;
+
+extend analysis::typepal::TypePal;
+
+data AType = objectilangType(TypeRef reference) | invalidObjectilangType();
+data IdRole = variableObjectilang(loc ambito) | objectObjectilang() | genericObjectilang() | primitiveObjectilang();
+
+str prettyRole(variableObjectilang(_)) = "variable";
+str prettyRole(objectObjectilang()) = "objeto";
+str prettyRole(genericObjectilang()) = "parámetro de tipo";
+str prettyRole(primitiveObjectilang()) = "tipo primitivo";
+
+private AType convertirTipo(TypeRef referencia) =
+    objectilangType(unsetRec(referencia));
+
+str prettyAType(objectilangType(TypeRef referencia)) = mostrarTipo(referencia);
+
+private str mostrarTipo(typeRef(str nombre, [])) = nombre;
+private default str mostrarTipo(typeRef(str nombre, list[TypeRef] args)) =
+    "<nombre>[<intercalate(", ", [mostrarTipo(arg) | TypeRef arg <- args])>]";
+
+private bool subtipoObjectilang(AType sub, AType sup, map[str, ObjectDecl] objetos) =
+    (objectilangType(TypeRef a) := sub && objectilangType(TypeRef b) := sup)
+        ? esSubtipo(a, b, objetos)
+        : (sub == invalidObjectilangType() || sup == invalidObjectilangType());
+
+private data Contexto = contexto(Collector collector, Tree(loc, str) ancla,
+    map[str, ObjectDecl] objetos, list[MethodAssign] metodos, IdRole variables);
+
+private Tree ocurrencia(loc origen, str texto) =
+    appl(prod(lex("ObjectilangAnchor"), [], {}), [char(cp) | int cp <- chars(texto)], src = origen);
+
 
 private TypeRef tipo(str nombre) = typeRef(nombre, []);
 private TypeRef unit() = tipo("Unit");
 private TypeRef rango() = tipo("$Range");
-private bool primitivo(str nombre) = nombre in {"Int", "Bool", "Char", "String", "Unit"};
-
-private void exigir(bool condicion, str mensaje) {
-    if (!condicion) {
-        throw "Error de tipos: " + mensaje;
-    }
-}
+private set[str] primitivos = {"Int", "Bool", "Char", "String", "Unit"};
 
 private bool iguales(TypeRef izquierdo, TypeRef derecho) {
     if (typeRef(str nombreIzquierdo, list[TypeRef] argsIzquierdos) := izquierdo
@@ -29,13 +58,6 @@ private bool iguales(TypeRef izquierdo, TypeRef derecho) {
         return true;
     }
     return false;
-}
-
-private ObjectDecl objeto(TypeRef referencia, map[str, ObjectDecl] objetos) {
-    if (typeRef(str nombre, _) := referencia && nombre in objetos) {
-        return objetos[nombre];
-    }
-    throw "se esperaba un tipo de objeto.";
 }
 
 private bool hereda(
@@ -96,32 +118,6 @@ public bool esSubtipo(
     return false;
 }
 
-private void validarTipo(
-    TypeRef referencia,
-    map[str, ObjectDecl] objetos,
-    set[str] genericos,
-    bool permitirInferencia
-) {
-    if (typeRef(str nombre, list[TypeRef] argumentos) := referencia) {
-        exigir(primitivo(nombre) || nombre in objetos || nombre in genericos,
-            "tipo desconocido.");
-        if (nombre in objetos) {
-            int requeridos = size(objetos[nombre].typeParams);
-            exigir(permitirInferencia || size(argumentos) == requeridos,
-                "cantidad incorrecta de argumentos genéricos.");
-            exigir(size(argumentos) == 0 || size(argumentos) == requeridos,
-                "cantidad incorrecta de argumentos genéricos.");
-        }
-        else {
-            exigir(size(argumentos) == 0,
-                "un parámetro de tipo o tipo primitivo no acepta argumentos.");
-        }
-        for (TypeRef argumento <- argumentos) {
-            validarTipo(argumento, objetos, genericos, false);
-        }
-    }
-}
-
 private TypeRef sustituir(TypeRef referencia, map[str, TypeRef] sustituciones) {
     if (typeRef(str nombre, list[TypeRef] argumentos) := referencia) {
         if (nombre in sustituciones && size(argumentos) == 0) {
@@ -135,7 +131,7 @@ private TypeRef sustituir(TypeRef referencia, map[str, TypeRef] sustituciones) {
 
 private map[str, TypeRef] argumentosDeTipo(TypeRef referencia, ObjectDecl declarado) =
     (declarado.typeParams[indice].name: referencia.typeArgs[indice]
-        | int indice <- [0..size(referencia.typeArgs)]);
+        | int indice <- [0..min([size(referencia.typeArgs), size(declarado.typeParams)])]);
 
 private map[str, TypeRef] argumentosDelMetodo(
     TypeRef receptor, MethodAssign declarado, map[str, ObjectDecl] objetos
@@ -172,8 +168,7 @@ private list[ConstructorParam] parametrosConstructor(
     map[str, ObjectDecl] objetos,
     set[str] visitados
 ) {
-    exigir(nombre in objetos, "objeto referenciado inexistente.");
-    exigir(nombre notin visitados, "ciclo de herencia.");
+    if (nombre notin objetos || nombre in visitados) return [];
     list[ConstructorParam] resultado = [];
     for (str padre <- objetos[nombre].parents) {
         resultado += parametrosConstructor(padre, objetos, visitados + {nombre});
@@ -181,434 +176,412 @@ private list[ConstructorParam] parametrosConstructor(
     return resultado + objetos[nombre].constructorParams;
 }
 
-private void validarHerencia(
-    str nombre,
-    map[str, ObjectDecl] objetos,
-    set[str] visitados
-) {
-    exigir(nombre in objetos, "el objeto referenciado no existe.");
-    exigir(nombre notin visitados, "la herencia de objetos contiene un ciclo.");
-    for (str padre <- objetos[nombre].parents) {
-        validarHerencia(padre, objetos, visitados + {nombre});
-    }
-}
-
-private TypeRef campo(
+private list[TypeRef] campo(
     TypeRef receptor,
     str nombre,
     map[str, ObjectDecl] objetos,
     set[str] visitados
 ) {
-    ObjectDecl declarado = objeto(receptor, objetos);
+    if (receptor.name notin objetos || receptor.name in visitados) return [];
+    ObjectDecl declarado = objetos[receptor.name];
     map[str, TypeRef] sustituciones = argumentosDeTipo(receptor, declarado);
     for (ConstructorParam parametro <- declarado.constructorParams) {
         if (parametro.name == nombre) {
-            return sustituir(parametro.declaredType, sustituciones);
+            return [sustituir(parametro.declaredType, sustituciones)];
         }
     }
     for (str padre <- declarado.parents) {
-        if (padre notin visitados) {
-            return campo(typeRef(padre, []), nombre, objetos, visitados + {declarado.name});
-        }
+        list[TypeRef] heredados = campo(tipo(padre), nombre, objetos, visitados + {declarado.name});
+        if (heredados != []) return heredados;
     }
-    throw "el objeto no tiene ese campo.";
+    return [];
 }
 
-private MethodAssign metodo(
+private list[MethodAssign] metodo(
     TypeRef receptor,
     str nombre,
     list[MethodAssign] metodos,
     map[str, ObjectDecl] objetos,
     set[str] visitados
 ) {
-    ObjectDecl declarado = objeto(receptor, objetos);
+    if (receptor.name notin objetos || receptor.name in visitados) return [];
+    ObjectDecl declarado = objetos[receptor.name];
     for (MethodAssign candidato <- metodos) {
         if (candidato.objectName == declarado.name && candidato.methodName == nombre) {
-            return candidato;
+            return [candidato];
         }
     }
     for (str padre <- declarado.parents) {
-        if (padre notin visitados) {
-            return metodo(typeRef(padre, []), nombre, metodos, objetos,
-                visitados + {declarado.name});
-        }
+        list[MethodAssign] heredados = metodo(tipo(padre), nombre, metodos, objetos,
+            visitados + {declarado.name});
+        if (heredados != []) return heredados;
     }
-    throw "el objeto no tiene ese método.";
+    return [];
 }
 
-private TypeRef comprobarFor(
-    Pattern patron,
-    Expression fuente,
-    Expression cuerpo,
-    map[str, TypeRef] entorno,
-    map[str, ObjectDecl] objetos,
-    list[MethodAssign] metodos,
-    set[str] genericos
-) {
-    TypeRef tipoFuente = comprobarExpresion(fuente, entorno, objetos, metodos, genericos);
-    exigir(tipoFuente == rango(), "la fuente del ciclo debe ser un rango.");
-    if (patternId(str nombre) := patron) {
-        map[str, TypeRef] cuerpoEntorno = entorno;
-        cuerpoEntorno[nombre] = tipo("Int");
-        comprobarExpresion(cuerpo, cuerpoEntorno, objetos, metodos, genericos);
-        return unit();
+private Tree validarTipo(TypeRef referencia, Contexto ctx, bool construccion = false) {
+    Tree actual = ctx.ancla(referencia.src, referencia.name);
+    set[IdRole] roles = construccion
+        ? {objectObjectilang()} : {objectObjectilang(), genericObjectilang(), primitiveObjectilang()};
+    ctx.collector.use(actual, roles);
+    int cantidad = size(referencia.typeArgs);
+    int esperados = referencia.name in ctx.objetos
+        ? size(ctx.objetos[referencia.name].typeParams) : 0;
+    if (cantidad != esperados && !(construccion && cantidad == 0)) {
+        ctx.collector.report(error(actual, "cantidad incorrecta de argumentos genéricos."));
     }
-    throw "Error de tipos: un rango produce enteros, no tuplas.";
+    for (TypeRef argumento <- referencia.typeArgs) validarTipo(argumento, ctx);
+    return actual;
 }
 
-private void comprobarInterpolado(
-    InterpolatedString interpolado,
-    map[str, TypeRef] entorno,
-    map[str, ObjectDecl] objetos,
-    list[MethodAssign] metodos,
-    set[str] genericos
-) {
-    for (StringPart parte <- interpolado.parts) {
-        if (stringInterpolation(Expression expresion) := parte) {
-            comprobarExpresion(expresion, entorno, objetos, metodos, genericos);
-        }
+private void definirGenericos(ObjectDecl objeto, Contexto ctx, bool usarUbicacion) {
+    for (TypeParam parametro <- objeto.typeParams) {
+        Tree nombre = ctx.ancla(usarUbicacion ? parametro.src : |unknown:///|, parametro.name);
+        ctx.collector.define(parametro.name, genericObjectilang(), nombre, defType(convertirTipo(tipo(parametro.name))));
     }
 }
 
-private TypeRef comprobarLlamada(
-    Expression funcion,
-    list[Expression] argumentos,
-    map[str, TypeRef] entorno,
-    map[str, ObjectDecl] objetos,
-    list[MethodAssign] metodos,
-    set[str] genericos
-) {
-    if (identifier("range") := funcion) {
-        exigir(size(argumentos) == 2, "range requiere exactamente dos argumentos.");
-        for (Expression argumento <- argumentos) {
-            exigir(comprobarExpresion(argumento, entorno, objetos, metodos, genericos) == tipo("Int"),
-                "los argumentos de range deben ser Int.");
-        }
-        return rango();
-    }
-    if (identifier("print") := funcion) {
-        for (Expression argumento <- argumentos) {
-            comprobarExpresion(argumento, entorno, objetos, metodos, genericos);
-        }
-        return unit();
-    }
-    if (identifier("println") := funcion) {
-        for (Expression argumento <- argumentos) {
-            comprobarExpresion(argumento, entorno, objetos, metodos, genericos);
-        }
-        return unit();
-    }
-    if (memberAccess(Expression receptor, str nombre) := funcion) {
-        TypeRef tipoReceptor = comprobarExpresion(receptor, entorno, objetos, metodos, genericos);
-        MethodAssign declarado = metodo(tipoReceptor, nombre, metodos, objetos, {});
-        list[Parameter] parametros = declarado.parameters;
-        exigir(size(argumentos) == size(parametros), "cantidad incorrecta de argumentos.");
-        map[str, TypeRef] sustituciones = argumentosDelMetodo(tipoReceptor, declarado, objetos);
-        for (int indice <- [0..size(argumentos)]) {
-            TypeRef esperado = sustituir(parametros[indice].paramType, sustituciones);
-            TypeRef actual = comprobarExpresion(argumentos[indice], entorno, objetos, metodos,
-                genericos);
-            exigir(esSubtipo(actual, esperado, objetos), "argumento incompatible.");
-        }
-        return sustituir(declarado.returnType, sustituciones);
-    }
-    throw "solo se pueden invocar métodos de objetos o print/println.";
-}
-
-private TypeRef comprobarExpresion(
-    Expression expresion,
-    map[str, TypeRef] entorno,
-    map[str, ObjectDecl] objetos,
-    list[MethodAssign] metodos,
-    set[str] genericos
-) {
-    if (integerLiteral(_) := expresion) {
-        return tipo("Int");
-    }
-    if (booleanLiteral(_) := expresion) {
-        return tipo("Bool");
-    }
-    if (charLiteral(_) := expresion) {
-        return tipo("Char");
-    }
-    if (stringLiteral(_) := expresion) {
-        return tipo("String");
-    }
-    if (interpolatedStringExp(InterpolatedString texto) := expresion) {
-        comprobarInterpolado(texto, entorno, objetos, metodos, genericos);
-        return tipo("String");
-    }
-    if (identifier(str nombre) := expresion) {
-        exigir(nombre in entorno, "variable no declarada.");
-        return entorno[nombre];
-    }
-    if (objectCreation(TypeRef referencia, list[Expression] argumentos,
-        list[OverrideDecl] overrides) := expresion) {
-        validarTipo(referencia, objetos, genericos, true);
-        ObjectDecl declarado = objeto(referencia, objetos);
-        list[ConstructorParam] parametros = parametrosConstructor(declarado.name, objetos, {});
-        exigir(size(argumentos) == size(parametros), "cantidad incorrecta de argumentos.");
-        list[TypeRef] actuales = [comprobarExpresion(argumento, entorno, objetos, metodos, genericos)
-            | Expression argumento <- argumentos];
-        if (referencia.typeArgs == [] && declarado.typeParams != []) {
-            set[str] porInferir = {parametro.name | TypeParam parametro <- declarado.typeParams};
-            map[str, TypeRef] inferidos = ();
-            for (int indice <- [0..size(argumentos)]) {
-                inferidos += unificar(parametros[indice].declaredType, actuales[indice], porInferir);
-            }
-            for (str parametro <- porInferir) {
-                exigir(parametro in inferidos, "no se pudo inferir el argumento genérico <parametro>.");
-            }
-            referencia = typeRef(referencia.name,
-                [inferidos[parametro.name] | TypeParam parametro <- declarado.typeParams]);
-        }
-        map[str, TypeRef] sustituciones = argumentosDeTipo(referencia, declarado);
-        for (int indice <- [0..size(argumentos)]) {
-            TypeRef esperado = sustituir(parametros[indice].declaredType, sustituciones);
-            exigir(esSubtipo(actuales[indice], esperado, objetos), "argumento incompatible en constructor.");
-        }
-        comprobarOverrides(referencia, overrides, objetos, metodos, genericos);
-        return referencia;
-    }
-    if (memberAccess(memberAccess(Expression receptor, "getClass"), "getSimpleName") := expresion) {
-        TypeRef tipoReceptor = comprobarExpresion(receptor, entorno, objetos, metodos, genericos);
-        exigir(tipoReceptor.name in objetos, "getClass requiere un objeto.");
-        return tipo("String");
-    }
-    if (memberAccess(Expression receptor, str nombre) := expresion) {
-        TypeRef tipoReceptor = comprobarExpresion(receptor, entorno, objetos, metodos, genericos);
-        return campo(tipoReceptor, nombre, objetos, {});
-    }
-    if (callExp(Expression funcion, list[Expression] argumentos) := expresion) {
-        return comprobarLlamada(funcion, argumentos, entorno, objetos, metodos, genericos);
-    }
-    if (addExp(Expression a, Expression b) := expresion) {
-        comprobarAritmetica(a, b, entorno, objetos, metodos, genericos);
-        return tipo("Int");
-    }
-    if (subExp(Expression a, Expression b) := expresion) {
-        comprobarAritmetica(a, b, entorno, objetos, metodos, genericos);
-        return tipo("Int");
-    }
-    if (mulExp(Expression a, Expression b) := expresion) {
-        comprobarAritmetica(a, b, entorno, objetos, metodos, genericos);
-        return tipo("Int");
-    }
-    if (divExp(Expression a, Expression b) := expresion) {
-        comprobarAritmetica(a, b, entorno, objetos, metodos, genericos);
-        return tipo("Int");
-    }
-    if (modExp(Expression a, Expression b) := expresion) {
-        comprobarAritmetica(a, b, entorno, objetos, metodos, genericos);
-        return tipo("Int");
-    }
-    if (powExp(Expression a, Expression b) := expresion) {
-        comprobarAritmetica(a, b, entorno, objetos, metodos, genericos);
-        return tipo("Int");
-    }
-    if (andExp(Expression a, Expression b) := expresion) {
-        exigir(iguales(comprobarExpresion(a, entorno, objetos, metodos, genericos), tipo("Bool"))
-            && iguales(comprobarExpresion(b, entorno, objetos, metodos, genericos), tipo("Bool")),
-            "los operadores lógicos requieren Bool.");
-        return tipo("Bool");
-    }
-    if (orExp(Expression a, Expression b) := expresion) {
-        exigir(iguales(comprobarExpresion(a, entorno, objetos, metodos, genericos), tipo("Bool"))
-            && iguales(comprobarExpresion(b, entorno, objetos, metodos, genericos), tipo("Bool")),
-            "los operadores lógicos requieren Bool.");
-        return tipo("Bool");
-    }
-    if (ltExp(Expression a, Expression b) := expresion) {
-        comprobarAritmetica(a, b, entorno, objetos, metodos, genericos);
-        return tipo("Bool");
-    }
-    if (gtExp(Expression a, Expression b) := expresion) {
-        comprobarAritmetica(a, b, entorno, objetos, metodos, genericos);
-        return tipo("Bool");
-    }
-    if (leExp(Expression a, Expression b) := expresion) {
-        comprobarAritmetica(a, b, entorno, objetos, metodos, genericos);
-        return tipo("Bool");
-    }
-    if (geExp(Expression a, Expression b) := expresion) {
-        comprobarAritmetica(a, b, entorno, objetos, metodos, genericos);
-        return tipo("Bool");
-    }
-    if (eqExp(Expression a, Expression b) := expresion) {
-        TypeRef izquierdo = comprobarExpresion(a, entorno, objetos, metodos, genericos);
-        TypeRef derecho = comprobarExpresion(b, entorno, objetos, metodos, genericos);
-        exigir(esSubtipo(izquierdo, derecho, objetos) || esSubtipo(derecho, izquierdo, objetos),
-            "los operandos no son comparables.");
-        return tipo("Bool");
-    }
-    if (neExp(Expression a, Expression b) := expresion) {
-        TypeRef izquierdo = comprobarExpresion(a, entorno, objetos, metodos, genericos);
-        TypeRef derecho = comprobarExpresion(b, entorno, objetos, metodos, genericos);
-        exigir(esSubtipo(izquierdo, derecho, objetos) || esSubtipo(derecho, izquierdo, objetos),
-            "los operandos no son comparables.");
-        return tipo("Bool");
-    }
-    if (negExp(Expression a) := expresion) {
-        exigir(iguales(comprobarExpresion(a, entorno, objetos, metodos, genericos), tipo("Bool")),
-            "neg requiere Bool.");
-        return tipo("Bool");
-    }
-    if (minusExp(Expression a) := expresion) {
-        comprobarAritmetica(a, integerLiteral(0), entorno, objetos, metodos, genericos);
-        return tipo("Int");
-    }
-    if (ifExp(Expression condicion, Expression verdadero, Expression falso) := expresion) {
-        exigir(iguales(comprobarExpresion(condicion, entorno, objetos, metodos, genericos),
-            tipo("Bool")), "la condición requiere Bool.");
-        TypeRef izquierda = comprobarExpresion(verdadero, entorno, objetos, metodos, genericos);
-        TypeRef derecha = comprobarExpresion(falso, entorno, objetos, metodos, genericos);
-        if (esSubtipo(izquierda, derecha, objetos)) {
-            return derecha;
-        }
-        exigir(esSubtipo(derecha, izquierda, objetos), "las ramas del condicional no son compatibles.");
-        return izquierda;
-    }
-    if (forInExp(Pattern patron, Expression fuente, Expression cuerpo) := expresion) {
-        return comprobarFor(patron, fuente, cuerpo, entorno, objetos, metodos, genericos);
-    }
-    if (forArrowExp(Pattern patron, Expression fuente, Expression cuerpo) := expresion) {
-        return comprobarFor(patron, fuente, cuerpo, entorno, objetos, metodos, genericos);
-    }
-    throw "expresión no soportada.";
-}
-
-private void comprobarAritmetica(
-    Expression izquierdo,
-    Expression derecho,
-    map[str, TypeRef] entorno,
-    map[str, ObjectDecl] objetos,
-    list[MethodAssign] metodos,
-    set[str] genericos
-) {
-    exigir(iguales(comprobarExpresion(izquierdo, entorno, objetos, metodos, genericos), tipo("Int"))
-        && iguales(comprobarExpresion(derecho, entorno, objetos, metodos, genericos), tipo("Int")),
-        "los operadores aritméticos requieren Int.");
-}
-
-private void comprobarOverrides(
-    TypeRef receptor,
-    list[OverrideDecl] overrides,
-    map[str, ObjectDecl] objetos,
-    list[MethodAssign] metodos,
-    set[str] genericos
-) {
-    for (OverrideDecl override <- overrides) {
-        str nombre = "";
-        list[Parameter] parametros = [];
-        TypeRef retorno = unit();
-        Expression expresion = integerLiteral(0);
-        Block bloque = block([]);
-        bool esBloque = false;
-        if (overrideExp(str n, list[Parameter] ps, TypeRef r, Expression e) := override) {
-            nombre = n; parametros = ps; retorno = r; expresion = e;
-        }
-        if (overrideBlock(str n, list[Parameter] ps, TypeRef r, Block b) := override) {
-            nombre = n; parametros = ps; retorno = r; bloque = b; esBloque = true;
-        }
-        MethodAssign existente = metodo(receptor, nombre, metodos, objetos, {});
-        list[Parameter] formales = existente.parameters;
-        exigir(size(formales) == size(parametros), "override con cantidad incorrecta de parámetros.");
-        map[str, TypeRef] sustituciones = argumentosDelMetodo(receptor, existente, objetos);
-        validarTipo(retorno, objetos, genericos, false);
-        exigir(esSubtipo(retorno, sustituir(existente.returnType, sustituciones), objetos),
-            "el retorno del override debe ser compatible con el método original.");
-        for (int indice <- [0..size(parametros)]) {
-            TypeRef parametro = parametros[indice].paramType;
-            validarTipo(parametro, objetos, genericos, false);
-            TypeRef formal = sustituir(formales[indice].paramType, sustituciones);
-            exigir(esSubtipo(formal, parametro, objetos),
-                "el parámetro del override debe aceptar los argumentos del método original.");
-        }
-        map[str, TypeRef] local = (parametro.name: parametro.paramType | Parameter parametro <- parametros);
-        local["este"] = receptor;
-        if (esBloque) {
-            TypeRef actual = comprobarBloque(bloque, local, objetos, metodos, genericos);
-            exigir(esSubtipo(actual, retorno, objetos), "retorno incompatible en override.");
-        }
-        else {
-            TypeRef actual = comprobarExpresion(expresion, local, objetos, metodos, genericos);
-            exigir(esSubtipo(actual, retorno, objetos), "retorno incompatible en override.");
-        }
+private void definirParametros(list[Parameter] parametros, Contexto ctx) {
+    for (Parameter parametro <- parametros) {
+        validarTipo(parametro.paramType, ctx);
+        Tree nombre = ctx.ancla(parametro.src, parametro.name);
+        ctx.collector.define(parametro.name, ctx.variables, nombre,
+            defType(convertirTipo(parametro.paramType)));
     }
 }
 
-private TypeRef comprobarBloque(
-    Block bloque,
-    map[str, TypeRef] entornoInicial,
-    map[str, ObjectDecl] objetos,
-    list[MethodAssign] metodos,
-    set[str] genericos
-) {
-    map[str, TypeRef] entorno = entornoInicial;
-    TypeRef resultado = unit();
+private Tree recolectarBloque(Block bloque, Contexto ctx) {
+    Tree actual = ctx.ancla(bloque.src, "");
+    Collector c = ctx.collector;
+    Tree resultado = ctx.ancla(|unknown:///|, "");
+    c.fact(resultado, convertirTipo(unit()));
+    list[Tree] ambitos = [];
     for (Statement instruccion <- bloque.statements) {
-        if (stmtExp(Expression expresion) := instruccion) {
-            resultado = comprobarExpresion(expresion, entorno, objetos, metodos, genericos);
-        }
-        if (variableDecl(_, str nombre, TypeRef declarado, Expression inicial) := instruccion) {
-            validarTipo(declarado, objetos, genericos, false);
-            TypeRef actual = comprobarExpresion(inicial, entorno, objetos, metodos, genericos);
-            exigir(esSubtipo(actual, declarado, objetos), "tipo incompatible en variable.");
-            entorno[nombre] = declarado;
-            resultado = unit();
-        }
-        if (variableDeclSinTipo(_, str nombre, Expression inicial) := instruccion) {
-            entorno[nombre] = comprobarExpresion(inicial, entorno, objetos, metodos, genericos);
-            resultado = unit();
-        }
-        if (variableDeclBloque(_, str nombre, Block inicial) := instruccion) {
-            entorno[nombre] = comprobarBloque(inicial, entorno, objetos, metodos, genericos);
-            resultado = unit();
-        }
-        if (variableDeclBloqueConTipo(_, str nombre, TypeRef declarado, Block inicial) := instruccion) {
-            validarTipo(declarado, objetos, genericos, false);
-            TypeRef actual = comprobarBloque(inicial, entorno, objetos, metodos, genericos);
-            exigir(esSubtipo(actual, declarado, objetos), "tipo incompatible en variable.");
-            entorno[nombre] = declarado;
-            resultado = unit();
+        switch (instruccion) {
+            case stmtExp(Expression expresion): resultado = recolectarExpresion(expresion, ctx);
+            default: {
+                Tree inicial = instruccion has initialValue
+                    ? recolectarExpresion(instruccion.initialValue, ctx)
+                    : recolectarBloque(instruccion.initialBlock, ctx);
+                Tree nombre = ctx.ancla(instruccion.src, instruccion.name);
+                c.enterScope(nombre);
+                ambitos += [nombre];
+                if (instruccion has declaredType) {
+                    TypeRef declarado = instruccion.declaredType;
+                    validarTipo(declarado, ctx);
+                    AType esperado = convertirTipo(declarado);
+                    c.requireSubType(inicial, esperado, error(inicial, "tipo incompatible en variable: %t, se esperaba %t.", inicial, esperado));
+                    c.define(instruccion.name, ctx.variables, nombre, defType(esperado));
+                }
+                else {
+                    c.define(instruccion.name, ctx.variables, nombre, defType(inicial));
+                }
+                resultado = ctx.ancla(|unknown:///|, "");
+                c.fact(resultado, convertirTipo(unit()));
+            }
         }
     }
-    return resultado;
+    // Cada declaración es visible a partir de la siguiente instrucción.
+    for (Tree ambito <- reverse(ambitos)) c.leaveScope(ambito);
+    c.fact(actual, resultado);
+    return actual;
+}
+
+private void comprobarFirma(
+    MethodAssign declarado, TypeRef receptor, list[Tree] argumentos,
+    Contexto ctx, Solver s
+) {
+    map[str, TypeRef] sustituciones = argumentosDelMetodo(receptor, declarado, ctx.objetos);
+    for (int i <- index(argumentos)) {
+        AType esperado = convertirTipo(sustituir(declarado.parameters[i].paramType, sustituciones));
+        s.requireSubType(argumentos[i], esperado,
+            error(argumentos[i], "argumento incompatible: %t, se esperaba %t.", argumentos[i], esperado));
+    }
+}
+
+private void recolectarLlamada(Tree actual, Expression funcion, list[Expression] args, Contexto ctx) {
+    Collector c = ctx.collector;
+    list[Tree] argumentos = [recolectarExpresion(arg, ctx) | Expression arg <- args];
+    switch (funcion) {
+        case identifier("range"): {
+            if (size(argumentos) != 2) c.report(error(actual, "range requiere exactamente dos argumentos."));
+            for (Tree arg <- argumentos) exigirTipo(arg, "Int", "los argumentos de range deben ser Int.", c);
+            c.fact(actual, convertirTipo(rango()));
+        }
+        case identifier("print"): c.fact(actual, convertirTipo(unit()));
+        case identifier("println"): c.fact(actual, convertirTipo(unit()));
+        case memberAccess(Expression receptor, str nombre): {
+            Tree base = recolectarExpresion(receptor, ctx);
+            c.calculate("llamada a método", actual, [base] + argumentos, AType(Solver s) {
+                AType tipoBase = s.getType(base);
+                if (tipoBase is invalidObjectilangType) return tipoBase;
+                TypeRef referencia = tipoBase.reference;
+                list[MethodAssign] candidatos = metodo(referencia, nombre, ctx.metodos, ctx.objetos, {});
+                if (candidatos == []) return fallo(s, actual, "el objeto no tiene el método <nombre>.");
+                MethodAssign declarado = candidatos[0];
+                if (size(argumentos) != size(declarado.parameters)) {
+                    return fallo(s, actual, "cantidad incorrecta de argumentos.");
+                }
+                comprobarFirma(declarado, referencia, argumentos, ctx, s);
+                return convertirTipo(sustituir(declarado.returnType,
+                    argumentosDelMetodo(referencia, declarado, ctx.objetos)));
+            });
+        }
+        default: {
+            c.report(error(actual, "solo se pueden invocar métodos de objetos y las funciones predefinidas."));
+            c.fact(actual, invalidObjectilangType());
+        }
+    }
+}
+
+private AType fallo(Solver s, Tree actual, str mensaje) {
+    s.report(error(actual, mensaje));
+    return invalidObjectilangType();
+}
+
+private void recolectarConstructor(
+    Tree actual, TypeRef referencia, list[Expression] args, list[OverrideDecl] overrides, Contexto ctx
+) {
+    Collector c = ctx.collector;
+    Tree tipoConstruido = validarTipo(referencia, ctx, construccion = true);
+    list[Tree] argumentos = [recolectarExpresion(arg, ctx) | Expression arg <- args];
+    c.calculate("constructor", actual, [tipoConstruido] + argumentos, AType(Solver s) {
+        ObjectDecl declarado = ctx.objetos[referencia.name];
+        list[ConstructorParam] parametros = parametrosConstructor(referencia.name, ctx.objetos, {});
+        if (size(argumentos) != size(parametros)) return fallo(s, actual, "cantidad incorrecta de argumentos.");
+        TypeRef instancia = referencia;
+        if (referencia.typeArgs == [] && declarado.typeParams != []) {
+            set[str] genericos = {p.name | TypeParam p <- declarado.typeParams};
+            map[str, TypeRef] inferidos = ();
+            for (int i <- index(argumentos)) {
+                AType tipoArg = s.getType(argumentos[i]);
+                if (tipoArg is invalidObjectilangType) return tipoArg;
+                inferidos += unificar(parametros[i].declaredType, tipoArg.reference, genericos);
+            }
+            for (str nombre <- genericos, nombre notin inferidos) {
+                return fallo(s, actual, "no se pudo inferir el argumento genérico <nombre>.");
+            }
+            instancia = typeRef(referencia.name, [inferidos[p.name] | TypeParam p <- declarado.typeParams]);
+        }
+        map[str, TypeRef] sustituciones = argumentosDeTipo(instancia, declarado);
+        for (int i <- index(argumentos)) {
+            AType esperado = convertirTipo(sustituir(parametros[i].declaredType, sustituciones));
+            s.requireSubType(argumentos[i], esperado,
+                error(argumentos[i], "argumento incompatible en constructor: %t, se esperaba %t.", argumentos[i], esperado));
+        }
+        return convertirTipo(instancia);
+    });
+    for (OverrideDecl reemplazo <- overrides) recolectarOverride(reemplazo, actual, ctx);
+}
+
+private void recolectarOverride(OverrideDecl reemplazo, Tree instancia, Contexto ctx) {
+    Collector c = ctx.collector;
+    Tree actual = ctx.ancla(reemplazo.src, reemplazo.methodName);
+    // El override tiene parámetros propios y puede usar los tipos genéricos del contexto.
+    Contexto local = ctx[variables = variableObjectilang(actual.src)];
+    c.enterScope(actual);
+    definirParametros(reemplazo.parameters, local);
+    validarTipo(reemplazo.returnType, local);
+    c.define("este", local.variables, ctx.ancla(|unknown:///|, "este"), defType(instancia));
+    Tree cuerpo = reemplazo has body
+        ? recolectarBloque(reemplazo.body, local) : recolectarExpresion(reemplazo.expr, local);
+    c.leaveScope(actual);
+    AType retorno = convertirTipo(reemplazo.returnType);
+    c.requireSubType(cuerpo, retorno, error(cuerpo, "retorno incompatible en override: %t, se esperaba %t.", cuerpo, retorno));
+    c.require("firma de override", actual, [instancia], void(Solver s) {
+        AType tipoInstancia = s.getType(instancia);
+        if (tipoInstancia is invalidObjectilangType) return;
+        TypeRef receptor = tipoInstancia.reference;
+        list[MethodAssign] candidatos = metodo(receptor, reemplazo.methodName, ctx.metodos, ctx.objetos, {});
+        if (candidatos == []) {
+            s.report(error(actual, "el objeto no tiene el método <reemplazo.methodName>."));
+            return;
+        }
+        MethodAssign declarado = candidatos[0];
+        if (size(reemplazo.parameters) != size(declarado.parameters)) {
+            s.report(error(actual, "override con cantidad incorrecta de parámetros."));
+            return;
+        }
+        map[str, TypeRef] sustituciones = argumentosDelMetodo(receptor, declarado, ctx.objetos);
+        s.requireSubType(retorno, convertirTipo(sustituir(declarado.returnType, sustituciones)),
+            error(actual, "el retorno del override debe ser compatible con el método original."));
+        for (int i <- index(reemplazo.parameters)) {
+            Parameter parametro = reemplazo.parameters[i];
+            s.requireSubType(convertirTipo(sustituir(declarado.parameters[i].paramType, sustituciones)),
+                convertirTipo(parametro.paramType),
+                error(actual, "el parámetro <parametro.name> del override debe aceptar los argumentos del método original."));
+        }
+    });
+}
+
+private void exigirTipo(Tree actual, str nombre, str mensaje, Collector c) {
+    c.requireEqual(actual, convertirTipo(tipo(nombre)), error(actual, "<mensaje> Se encontró %t.", actual));
+}
+
+private void recolectarFor(Tree actual, Pattern patron, Expression fuente, Expression cuerpo, Contexto ctx) {
+    Collector c = ctx.collector;
+    Tree origen = recolectarExpresion(fuente, ctx);
+    exigirTipo(origen, "$Range", "la fuente del ciclo debe ser un rango.", c);
+    if (patternId(str nombre) := patron) {
+        Tree variable = ctx.ancla(patron.src, nombre);
+        c.enterScope(variable);
+        c.define(nombre, ctx.variables, variable, defType(convertirTipo(tipo("Int"))));
+        recolectarExpresion(cuerpo, ctx);
+        c.leaveScope(variable);
+    }
+    else {
+        c.report(error(actual, "un rango produce enteros, no tuplas."));
+    }
+    c.fact(actual, convertirTipo(unit()));
+}
+
+private Tree recolectarExpresion(Expression expresion, Contexto ctx) {
+    Collector c = ctx.collector;
+    Tree actual = ctx.ancla(expresion.src, expresion is identifier ? expresion.name : "");
+    switch (expresion) {
+        case integerLiteral(_): c.fact(actual, convertirTipo(tipo("Int")));
+        case booleanLiteral(_): c.fact(actual, convertirTipo(tipo("Bool")));
+        case charLiteral(_): c.fact(actual, convertirTipo(tipo("Char")));
+        case stringLiteral(_): c.fact(actual, convertirTipo(tipo("String")));
+        case interpolatedStringExp(InterpolatedString texto): {
+            for (stringInterpolation(Expression parte) <- texto.parts) recolectarExpresion(parte, ctx);
+            c.fact(actual, convertirTipo(tipo("String")));
+        }
+        case identifier(_): c.use(actual, {ctx.variables});
+        case objectCreation(TypeRef referencia, list[Expression] args, list[OverrideDecl] overrides):
+            recolectarConstructor(actual, referencia, args, overrides, ctx);
+        case callExp(Expression funcion, list[Expression] args): recolectarLlamada(actual, funcion, args, ctx);
+        case memberAccess(memberAccess(Expression receptor, "getClass"), "getSimpleName"): {
+            Tree base = recolectarExpresion(receptor, ctx);
+            c.require("getClass", actual, [base], void(Solver s) {
+                if (objectilangType(TypeRef referencia) := s.getType(base), referencia.name notin ctx.objetos) {
+                    s.report(error(actual, "getClass requiere un objeto."));
+                }
+            });
+            c.fact(actual, convertirTipo(tipo("String")));
+        }
+        case memberAccess(Expression receptor, str nombre): {
+            Tree base = recolectarExpresion(receptor, ctx);
+            c.calculate("acceso a campo", actual, [base], AType(Solver s) {
+                AType tipoBase = s.getType(base);
+                if (tipoBase is invalidObjectilangType) return tipoBase;
+                TypeRef referencia = tipoBase.reference;
+                list[TypeRef] campos = campo(referencia, nombre, ctx.objetos, {});
+                if (campos == []) return fallo(s, actual, "el objeto no tiene el campo <nombre>.");
+                return convertirTipo(campos[0]);
+            });
+        }
+        case ifExp(Expression condicion, Expression verdadero, Expression falso): {
+            exigirTipo(recolectarExpresion(condicion, ctx), "Bool", "la condición requiere Bool.", c);
+            Tree a = recolectarExpresion(verdadero, ctx);
+            Tree b = recolectarExpresion(falso, ctx);
+            c.calculate("tipo del condicional", actual, [a, b], AType(Solver s) {
+                AType izquierda = s.getType(a);
+                AType derecha = s.getType(b);
+                if (s.subtype(izquierda, derecha)) return derecha;
+                if (s.subtype(derecha, izquierda)) return izquierda;
+                return fallo(s, actual, "las ramas del condicional no son compatibles.");
+            });
+        }
+        case forInExp(Pattern patron, Expression fuente, Expression cuerpo):
+            recolectarFor(actual, patron, fuente, cuerpo, ctx);
+        case forArrowExp(Pattern patron, Expression fuente, Expression cuerpo):
+            recolectarFor(actual, patron, fuente, cuerpo, ctx);
+        default: recolectarOperador(expresion, actual, ctx);
+    }
+    return actual;
+}
+
+private void recolectarOperador(Expression expresion, Tree actual, Contexto ctx) {
+    Collector c = ctx.collector;
+    if (expresion is arrowExp || expresion is fatArrowExp) {
+        c.report(error(actual, "expresión no soportada."));
+        c.fact(actual, invalidObjectilangType());
+        return;
+    }
+    if (expresion has operand) {
+        str esperado = expresion is negExp ? "Bool" : "Int";
+        exigirTipo(recolectarExpresion(expresion.operand, ctx), esperado, "el operador requiere <esperado>.", c);
+        c.fact(actual, convertirTipo(tipo(esperado)));
+        return;
+    }
+    Tree a = recolectarExpresion(expresion.left, ctx);
+    Tree b = recolectarExpresion(expresion.right, ctx);
+    if (expresion is eqExp || expresion is neExp) {
+        c.requireComparable(a, b, error(actual, "los operandos no son comparables: %t y %t.", a, b));
+        c.fact(actual, convertirTipo(tipo("Bool")));
+        return;
+    }
+    bool logico = expresion is andExp || expresion is orExp;
+    bool compara = expresion is ltExp || expresion is gtExp || expresion is leExp || expresion is geExp;
+    str esperado = logico ? "Bool" : "Int";
+    for (Tree operando <- [a, b]) exigirTipo(operando, esperado, "el operador requiere <esperado>.", c);
+    c.fact(actual, convertirTipo(tipo(logico || compara ? "Bool" : "Int")));
+}
+
+public TModel analizarPrograma(Program programa) {
+    list[Declaration] declaraciones = programa.beforeMain + programa.afterMain;
+    map[str, ObjectDecl] objetos = (objeto.name: objeto |
+        declObject(ObjectDecl objeto) <- declaraciones);
+    list[MethodAssign] metodos = [metodo | declMethod(MethodAssign metodo) <- declaraciones];
+    int siguiente = 0;
+    Tree ancla(loc origen, str texto) {
+        if (origen != |unknown:///|) return ocurrencia(origen, texto);
+        siguiente += 1;
+        return ocurrencia(|objectilang-ast:///|(siguiente, 1), texto);
+    }
+    Tree raiz = ancla(programa.src, "");
+    TypePalConfig config = tconfig(isSubType = bool(AType sub, AType sup) {
+        return subtipoObjectilang(sub, sup, objetos);
+    });
+    Collector c = newCollector("Objectilang", raiz, config);
+    Contexto ctx = contexto(c, ancla, objetos, metodos, variableObjectilang(raiz.src));
+    for (str nombre <- primitivos) {
+        c.define(nombre, primitiveObjectilang(), ancla(|unknown:///|, nombre), defType(convertirTipo(tipo(nombre))));
+    }
+    for (str nombre <- objetos) {
+        ObjectDecl objeto = objetos[nombre];
+        Tree ubicacion = ancla(objeto.src, nombre);
+        c.define(nombre, objectObjectilang(), ubicacion, defType(convertirTipo(tipo(nombre))));
+        c.enterScope(ubicacion);
+        definirGenericos(objeto, ctx, true);
+        for (int i <- index(objeto.parents)) {
+            str padre = objeto.parents[i];
+            loc origen = i < size(objeto.parentSources) ? objeto.parentSources[i] : |unknown:///|;
+            c.use(ancla(origen, padre), {objectObjectilang()});
+            if (hereda(padre, nombre, objetos, {})) {
+                c.report(error(ubicacion, "la herencia de objetos contiene un ciclo."));
+            }
+        }
+        for (ConstructorParam parametro <- objeto.constructorParams) validarTipo(parametro.declaredType, ctx);
+        c.leaveScope(ubicacion);
+    }
+    for (MethodAssign declarado <- metodos) {
+        Tree ubicacion = ancla(declarado.src, declarado.objectName);
+        c.use(ancla(declarado.ownerSource, declarado.objectName), {objectObjectilang()});
+        c.enterScope(ubicacion);
+        if (declarado.objectName in objetos) {
+            ObjectDecl objeto = objetos[declarado.objectName];
+            definirGenericos(objeto, ctx, false);
+            TypeRef receptor = typeRef(objeto.name, [tipo(p.name) | TypeParam p <- objeto.typeParams]);
+            c.define("este", ctx.variables, ancla(|unknown:///|, "este"), defType(convertirTipo(receptor)));
+        }
+        definirParametros(declarado.parameters, ctx);
+        validarTipo(declarado.returnType, ctx);
+        if (declarado is methodAssign) {
+            Tree cuerpo = recolectarBloque(declarado.body, ctx);
+            AType retorno = convertirTipo(declarado.returnType);
+            c.requireSubType(cuerpo, retorno, error(cuerpo, "retorno incompatible en método: %t, se esperaba %t.", cuerpo, retorno));
+        }
+        c.leaveScope(ubicacion);
+    }
+    recolectarBloque(programa.mainMethod.body, ctx);
+    return newSolver(raiz, c.run()).run();
 }
 
 public void comprobarPrograma(Program programa) {
-    if (program(list[Declaration] antes, mainMethod(Block principal), list[Declaration] despues)
-            := programa) {
-        list[Declaration] declaraciones = antes + despues;
-        map[str, ObjectDecl] objetos = (objeto.name: objeto |
-            Declaration declaracion <- declaraciones, declObject(ObjectDecl objeto) := declaracion);
-        list[MethodAssign] metodos = [metodo |
-            Declaration declaracion <- declaraciones, declMethod(MethodAssign metodo) := declaracion];
-        for (str nombre <- objetos) {
-            validarHerencia(nombre, objetos, {});
-            set[str] genericos = {parametro.name | TypeParam parametro <- objetos[nombre].typeParams};
-            for (ConstructorParam parametro <- objetos[nombre].constructorParams) {
-                validarTipo(parametro.declaredType, objetos, genericos, false);
-            }
-        }
-        for (MethodAssign declarado <- metodos) {
-            exigir(declarado.objectName in objetos, "objeto dueño de método inexistente.");
-            list[TypeParam] tipos = objetos[declarado.objectName].typeParams;
-            set[str] genericos = {parametro.name | TypeParam parametro <- tipos};
-            validarTipo(declarado.returnType, objetos, genericos, false);
-            for (Parameter parametro <- declarado.parameters) {
-                validarTipo(parametro.paramType, objetos, genericos, false);
-            }
-            if (methodAssign(_, _, list[Parameter] parametros, TypeRef retorno, Block cuerpo)
-                    := declarado) {
-                map[str, TypeRef] entorno = (parametro.name: parametro.paramType |
-                    Parameter parametro <- parametros);
-                entorno["este"] = typeRef(declarado.objectName,
-                    [tipo(parametro.name) | TypeParam parametro <- tipos]);
-                TypeRef actual = comprobarBloque(cuerpo, entorno, objetos, metodos, genericos);
-                exigir(esSubtipo(actual, retorno, objetos), "retorno incompatible en método.");
-            }
-        }
-        comprobarBloque(principal, (), objetos, metodos, {});
+    list[Message] errores = [mensaje | Message mensaje <- getMessages(analizarPrograma(programa)), mensaje is error];
+    if (errores != []) {
+        throw "Error de tipos:\n<intercalate("\n", ["<m.at>: <m.msg>" | Message m <- errores])>";
     }
 }

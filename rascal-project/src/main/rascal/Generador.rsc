@@ -1,6 +1,7 @@
 module Generador
 
 import AST;
+import Node;
 import List;
 import String;
 
@@ -219,10 +220,10 @@ private bool camposCompatibles(str raiz, map[str, str] raices, map[str, ObjectDe
     map[str, TypeRef] tipos = ();
     for (str nombre <- raices, raices[nombre] == raiz,
          constructorParam(_, str campo, TypeRef tipo) <- objetos[nombre].constructorParams) {
-        if (campo in tipos && tipos[campo] != tipo) {
+        if (campo in tipos && tipos[campo] != unsetRec(tipo)) {
             return false;
         }
-        tipos[campo] = tipo;
+        tipos[campo] = unsetRec(tipo);
     }
     return true;
 }

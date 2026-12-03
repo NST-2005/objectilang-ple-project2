@@ -1,5 +1,5 @@
 module AST
-data Expression
+data Expression(loc src = |unknown:///|)
         = integerLiteral(int number)
         | booleanLiteral(bool flag)
         | charLiteral(str valor)
@@ -37,7 +37,7 @@ data Expression
         | forArrowExp(Pattern pattern, Expression collection, Expression body)
         ;
 
-data Statement
+data Statement(loc src = |unknown:///|)
             = stmtExp(Expression expr)
             | variableDecl(VarModifier modifier, str name, TypeRef declaredType, Expression initialValue)
             | variableDeclSinTipo(VarModifier modifier, str name, Expression initialValue)
@@ -45,16 +45,16 @@ data Statement
             | variableDeclBloqueConTipo(VarModifier modifier, str name, TypeRef declaredType, Block initialBlock)
             ;
 
-data Program = program(list[Declaration] beforeMain, MainMethod mainMethod, list[Declaration] afterMain);
+data Program(loc src = |unknown:///|) = program(list[Declaration] beforeMain, MainMethod mainMethod, list[Declaration] afterMain);
 
 data Declaration
     = declObject(ObjectDecl object)
     | declMethod(MethodAssign method)
     ;
-data ObjectDecl
+data ObjectDecl(loc src = |unknown:///|, list[loc] parentSources = [])
     = objectDecl(str name, list[TypeParam] typeParams, list[str] parents, list[ConstructorParam] constructorParams);
 
-data TypeParam = typeParam(str name, Variance variance);
+data TypeParam(loc src = |unknown:///|) = typeParam(str name, Variance variance);
 
 data Variance
     = covariant()
@@ -69,24 +69,24 @@ data VarModifier
     | varMod()
     ;
 
-data TypeRef = typeRef(str name, list[TypeRef] typeArgs);
+data TypeRef(loc src = |unknown:///|) = typeRef(str name, list[TypeRef] typeArgs);
 
-data MethodAssign
+data MethodAssign(loc src = |unknown:///|, loc ownerSource = |unknown:///|)
         = methodAssign(str objectName, str methodName, list[Parameter] parameters, TypeRef returnType, Block body)
         | methodAssignSinCuerpo(str objectName, str methodName, list[Parameter] parameters, TypeRef returnType)
         ;
-data Parameter = parameter(str name, TypeRef paramType);
+data Parameter(loc src = |unknown:///|) = parameter(str name, TypeRef paramType);
 
 data MainMethod = mainMethod(Block body);
 
-data Block = block(list[Statement] statements);
+data Block(loc src = |unknown:///|) = block(list[Statement] statements);
 
-data Pattern
+data Pattern(loc src = |unknown:///|)
     = patternId(str name)
     | patternTuple(list[str] names)
     ;
 
-data OverrideDecl
+data OverrideDecl(loc src = |unknown:///|)
     = overrideBlock(str methodName, list[Parameter] parameters, TypeRef returnType, Block body)
     | overrideExp(str methodName, list[Parameter] parameters, TypeRef returnType, Expression expr)
     ;

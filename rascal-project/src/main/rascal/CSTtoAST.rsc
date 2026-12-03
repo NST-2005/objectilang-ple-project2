@@ -21,7 +21,10 @@ public AST::Expression convertirSumaCST(Tree expresion) {
     );
 }
 
-public AST::Expression convertirExpresionCST(Tree expresion) {
+public AST::Expression convertirExpresionCST(Tree expresion) =
+    convertirExpresion(expresion)[src = expresion.src];
+
+private AST::Expression convertirExpresion(Tree expresion) {
     if (expresion.prod.def == label("addExp", sort("Expression"))) {
         return
             AST::addExp(
@@ -211,11 +214,10 @@ public AST::Expression convertirExpresionCST(Tree expresion) {
         }
         Tree cuerpoOpcional = expresion.args[6];
         
-        if (size(cuerpoOpcional.args) > 0) {
-            Tree cuerpoObjeto = cuerpoOpcional.args[0];
+        if ([Syntax::ObjectBody cuerpoObjeto] := cuerpoOpcional.args) {
             Tree listaOverrides = cuerpoObjeto.reemplazos;
-            
-            for (Tree linea <- listaOverrides.args, linea.prod.def == sort("OverrideLine")) {
+
+            for (Syntax::OverrideLine linea <- listaOverrides.args) {
                 overrides += [convertirOverrideCST(linea.reemplazo)];
             }
         }
@@ -248,7 +250,7 @@ public AST::Expression convertirCadenaCST(Tree cadena) {
             if (size(contenido.args) == 2) {
                 str nombre = unparse(contenido.args[1]);
                 
-                partes += [AST::stringInterpolation(AST::identifier(nombre))];
+                partes += [AST::stringInterpolation(AST::identifier(nombre, src = contenido.args[1].src))];
             }
             else {
                 partes += [AST::stringInterpolation(convertirExpresionCST(contenido.args[1]))];
@@ -275,7 +277,10 @@ public AST::Expression convertirCadenaCST(Tree cadena) {
 
 
 
-public AST::TypeRef convertirTipoCST(Tree tipo) {
+public AST::TypeRef convertirTipoCST(Tree tipo) =
+    convertirTipo(tipo)[src = tipo.src];
+
+private AST::TypeRef convertirTipo(Tree tipo) {
     if (tipo.prod.def == label("typeRef", sort("TypeRef"))) {
         str nombre = unparse(tipo.args[0]);
         list[AST::TypeRef] genericos = [];
@@ -339,7 +344,10 @@ public AST::Statement convertirVariableCST(Tree declaracion) {
     throw "Declaracion de variable no soportada";
 }
 
-public AST::Statement convertirStatementCST(Tree instruccion) {
+public AST::Statement convertirStatementCST(Tree instruccion) =
+    convertirStatement(instruccion)[src = instruccion.src];
+
+private AST::Statement convertirStatement(Tree instruccion) {
     if (instruccion.prod.def == label("stmtExp", sort("Statement"))) {
         return AST::stmtExp(convertirExpresionCST(instruccion.args[0]));
     }
@@ -349,41 +357,49 @@ public AST::Statement convertirStatementCST(Tree instruccion) {
     throw "Instruccion no soportada";
 }
 
-public AST::Block convertirBlockCST(Tree bloque) {
+public AST::Block convertirBlockCST(Tree arbol) {
+    if (Syntax::Block bloque := arbol) return convertirBlock(bloque);
+    throw "Bloque no soportado";
+}
+
+private AST::Block convertirBlock(Syntax::Block bloque) {
     Tree contenido = bloque.contenido;
-    if (size(contenido.args) == 0) {
-        return AST::block([]);
-    }
-
     list[AST::Statement] instrucciones = [];
-    Tree lista = contenido.args[0].instrucciones;
-    for (Tree instruccion <- lista.args,
-        appl(prod(label(_, sort("Statement")), _, _), _) := instruccion) {
-        instrucciones += [convertirStatementCST(instruccion)];
+    if ([Syntax::BlockStatements sentencias] := contenido.args) {
+        Tree lista = sentencias.instrucciones;
+        instrucciones = [convertirStatementCST(instruccion) | Syntax::Statement instruccion <- lista.args];
     }
-
-    return AST::block(instrucciones);
+    return AST::block(instrucciones, src = bloque.src);
 }
 public AST::MainMethod convertirMainCST(Tree metodo) {
     return AST::mainMethod(convertirBlockCST(metodo.args[4]));
 }
 public AST::Program convertirProgramaCST(Tree programa) {
-    Tree raiz = programa has top ? programa.top : programa;
-    
+    Tree arbol = programa has top ? programa.top : programa;
+    if (Syntax::Program raiz := arbol) return convertirPrograma(raiz);
+    throw "Programa no soportado";
+}
+
+private AST::Program convertirPrograma(Syntax::Program raiz) {
+    Tree lineasAntes = raiz.antes;
+    Tree lineasDespues = raiz.despues;
     list[AST::Declaration] antes = [];
     list[AST::Declaration] despues = [];
     
-    for (Tree linea <- raiz.antes.args, linea.prod.def == sort("DeclarationLine")) {
+    for (Syntax::DeclarationLine linea <- lineasAntes.args) {
         antes += [convertirDeclaracionCST(linea.declaracion)];
     }
     
-    for (Tree linea <- raiz.despues.args, linea.prod.def == sort("DeclarationLine")) {
+    for (Syntax::DeclarationLine linea <- lineasDespues.args) {
         despues += [convertirDeclaracionCST(linea.declaracion)];
     }
     
-    return AST::program(antes, convertirMainCST(raiz.principal), despues);
+    return AST::program(antes, convertirMainCST(raiz.principal), despues, src = raiz.src);
 }
-public AST::Pattern convertirPatronCST(Tree patron) {
+public AST::Pattern convertirPatronCST(Tree patron) =
+    convertirPatron(patron)[src = patron.src];
+
+private AST::Pattern convertirPatron(Tree patron) {
     if (patron.prod.def == label("patternId", sort("Pattern"))) {
         return AST::patternId(unparse(patron.args[0]));
     }
@@ -422,6 +438,7 @@ public AST::Declaration convertirDeclaracionCST(Tree declaracion) {
                 }
             }
             list[str] padres = [];
+            list[loc] ubicacionesPadres = [];
             
             Tree herenciaOpcional = objeto.args[6];
             
@@ -429,6 +446,7 @@ public AST::Declaration convertirDeclaracionCST(Tree declaracion) {
                 Tree herencia = herenciaOpcional.args[0];
                 str nombrePadre = unparse(herencia.args[2]);
                 padres += [nombrePadre];
+                ubicacionesPadres += [herencia.args[2].src];
             }
             list[AST::ConstructorParam] constructores = [];
             Tree constructorOpcional = objeto.args[8];
@@ -443,7 +461,8 @@ public AST::Declaration convertirDeclaracionCST(Tree declaracion) {
                     }
                 }
             }
-            return AST::declObject(AST::objectDecl(nombre, genericos, padres, constructores));
+            return AST::declObject(AST::objectDecl(nombre, genericos, padres, constructores,
+                src = objeto.src, parentSources = ubicacionesPadres));
         }
     }
     if (declaracion.prod.def == label("declMethod", sort("Declaration"))) {
@@ -469,9 +488,9 @@ public AST::Declaration convertirDeclaracionCST(Tree declaracion) {
             if (size(cuerpoOpcional.args) > 0) {
                 AST::Block cuerpo = convertirBlockCST(cuerpoOpcional.args[0]);
                 
-                return AST::declMethod(AST::methodAssign(objeto, nombre, parametros, retorno, cuerpo));
+                return AST::declMethod(AST::methodAssign(objeto, nombre, parametros, retorno, cuerpo, src = metodo.src, ownerSource = metodo.args[0].src));
             }
-            return AST::declMethod(AST::methodAssignSinCuerpo(objeto, nombre, parametros, retorno));
+            return AST::declMethod(AST::methodAssignSinCuerpo(objeto, nombre, parametros, retorno, src = metodo.src, ownerSource = metodo.args[0].src));
         }
     }
     throw "Declaracion no soportada";
@@ -486,7 +505,10 @@ public AST::Variance convertirVarianzaCST(Tree varianza) {
     throw "Varianza no soportada";
 }
 
-public AST::TypeParam convertirParametroGenericoCST(Tree parametro) {
+public AST::TypeParam convertirParametroGenericoCST(Tree parametro) =
+    convertirParametroGenerico(parametro)[src = parametro.src];
+
+private AST::TypeParam convertirParametroGenerico(Tree parametro) {
     str nombre = unparse(parametro.args[2]);
     Tree opcional = parametro.args[0];
     
@@ -504,14 +526,20 @@ public AST::ConstructorParam convertirConstructorParamCST(Tree parametro) {
     
     return AST::constructorParam(modificador, nombre, tipo);
 }
-public AST::Parameter convertirParametroCST(Tree parametro) {
+public AST::Parameter convertirParametroCST(Tree parametro) =
+    convertirParametro(parametro)[src = parametro.src];
+
+private AST::Parameter convertirParametro(Tree parametro) {
     str nombre = unparse(parametro.args[0]);
     AST::TypeRef tipo = convertirTipoCST(parametro.args[4]);
     
     return AST::parameter(nombre, tipo);
 }
 
-public AST::OverrideDecl convertirOverrideCST(Tree declaracion) {
+public AST::OverrideDecl convertirOverrideCST(Tree declaracion) =
+    convertirOverride(declaracion)[src = declaracion.src];
+
+private AST::OverrideDecl convertirOverride(Tree declaracion) {
     if (declaracion.prod.def == label("overrideExp", sort("OverrideDecl"))) {
         str nombre = unparse(declaracion.args[2]);
         
