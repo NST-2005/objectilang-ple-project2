@@ -1,0 +1,15 @@
+{
+  "success": false,
+  "module": "Objectilang",
+  "parseOk": false,
+  "typeCheckOk": false,
+  "semanticOk": false,
+  "typeErrors": [],
+  "semanticErrors": [],
+  "output": [],
+  "error": "Error de parsing en la posición indicada",
+  "codigoFormateado": "",
+  "resumen": "",
+  "astRepresentation": "",
+  "declarations": []
+}

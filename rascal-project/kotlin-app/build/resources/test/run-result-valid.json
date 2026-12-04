@@ -1,0 +1,15 @@
+{
+  "success": true,
+  "module": "Objectilang",
+  "parseOk": true,
+  "typeCheckOk": true,
+  "semanticOk": true,
+  "typeErrors": [],
+  "semanticErrors": [],
+  "output": ["5"],
+  "error": "",
+  "codigoFormateado": "",
+  "resumen": "programa válido",
+  "astRepresentation": "program([], mainMethod(...))",
+  "declarations": []
+}
