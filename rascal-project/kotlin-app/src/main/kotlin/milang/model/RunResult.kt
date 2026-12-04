@@ -26,6 +26,7 @@ import kotlinx.serialization.Serializable
  *   - resumen: resumen del AST 
  *   - astRepresentation: representación textual completa del AST
  *   - declarations: lista de objetos y métodos declarados
+ *   - phases: estado (ok, failed o notRun) de cada fase del runner
  */
 @Serializable
 data class RunResult(
@@ -41,5 +42,17 @@ data class RunResult(
     val codigoFormateado: String = "",
     val resumen: String = "",
     val astRepresentation: String = "",
-    val declarations: List<String> = emptyList()
-)
+    val declarations: List<String> = emptyList(),
+    val phases: Map<String, String> = emptyMap()
+) {
+    fun phaseStatus(phase: String, legacyOk: Boolean): PhaseStatus = when (phases[phase]) {
+        "ok" -> PhaseStatus.OK
+        "failed" -> PhaseStatus.FAILED
+        "notRun" -> PhaseStatus.NOT_RUN
+        else -> if (legacyOk) PhaseStatus.OK else PhaseStatus.FAILED
+    }
+}
+
+enum class PhaseStatus {
+    OK, FAILED, NOT_RUN
+}

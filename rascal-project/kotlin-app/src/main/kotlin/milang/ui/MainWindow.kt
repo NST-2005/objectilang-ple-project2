@@ -15,20 +15,21 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import milang.model.PhaseStatus
 import milang.model.RunResult
-import milang.service.LangService
-import java.io.File
+import milang.service.VeriLangService
 import javax.swing.JFileChooser
 import javax.swing.filechooser.FileNameExtensionFilter
 
 @Composable
 fun MainWindow() {
-    val service = remember { LangService() }
+    val service = remember { VeriLangService() }
     val scope   = rememberCoroutineScope()
 
     var filePath by remember { mutableStateOf("") }
     var result   by remember { mutableStateOf<RunResult?>(null) }
     var running  by remember { mutableStateOf(false) }
+    val selected = service.resolveSource(filePath)
 
     // Colores del tema oscuro (puedes cambiarlos a gusto)
     val green   = Color(0xFF2E7D32)
@@ -69,7 +70,7 @@ fun MainWindow() {
                     val chooser = JFileChooser().apply {
                         // TODO: cambia "ml" y la descripción por la extensión de tu lenguaje
                         fileFilter = FileNameExtensionFilter("Archivos Objectilang (*.ol)", "ol")
-                        currentDirectory = File(System.getProperty("user.home"))
+                        currentDirectory = if (selected.isFile) selected.parentFile else service.examplesDirectory
                     }
                     if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION)
                         filePath = chooser.selectedFile.absolutePath
@@ -85,7 +86,6 @@ fun MainWindow() {
                         running = true
                         result = null
                         try {
-                            val selected = File(filePath.trim())
                             result = if (selected.isFile) {
                                 service.run(selected.absolutePath)
                             } else {
@@ -96,7 +96,7 @@ fun MainWindow() {
                         }
                     }
                 },
-                enabled = filePath.isNotBlank() && File(filePath.trim()).isFile && !running,
+                enabled = filePath.isNotBlank() && selected.isFile && !running,
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1565C0))
             ) {
                 if (running)
@@ -117,10 +117,16 @@ fun MainWindow() {
             ) {
                 // statements de estado Parse / TypeCheck / semantica
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    StatusChip("Resultado", r.success, green, red)
-                    StatusChip("Parse",     r.parseOk,     green, red)
-                    StatusChip("Types",     r.typeCheckOk, green, yellow)
-                    StatusChip("Semántica", r.semanticOk,  green, red)
+                    val typeStatus = r.phaseStatus("typeCheck", r.typeCheckOk)
+                    val semanticStatus = if (r.phases.isNotEmpty() && typeStatus != PhaseStatus.OK) {
+                        PhaseStatus.NOT_RUN
+                    } else {
+                        r.phaseStatus("semantic", r.semanticOk)
+                    }
+                    StatusChip("Resultado", if (r.success) PhaseStatus.OK else PhaseStatus.FAILED, green, red)
+                    StatusChip("Parse", r.phaseStatus("parse", r.parseOk), green, red)
+                    StatusChip("Types", typeStatus, green, yellow)
+                    StatusChip("Semántica", semanticStatus, green, red)
                     if (r.module.isNotBlank())
                         Text("módulo: ${r.module}", color = Color(0xFF90CAF9), fontFamily = FontFamily.Monospace)
                 }
@@ -167,16 +173,19 @@ fun MainWindow() {
     }
 }
 
-// Chip de estado coloreado (OK / FAIL)
 @Composable
-private fun StatusChip(label: String, ok: Boolean, okColor: Color, failColor: Color) {
-    val color = if (ok) okColor else failColor
+private fun StatusChip(label: String, status: PhaseStatus, okColor: Color, failColor: Color) {
+    val (text, color) = when (status) {
+        PhaseStatus.OK -> "OK" to okColor
+        PhaseStatus.FAILED -> "FAIL" to failColor
+        PhaseStatus.NOT_RUN -> "No ejecutado" to Color.LightGray
+    }
     Box(
         modifier = Modifier
             .background(color.copy(alpha = 0.2f), RoundedCornerShape(4.dp))
             .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
-        Text("$label: ${if (ok) "OK" else "FAIL"}", color = color, fontSize = 12.sp)
+        Text("$label: $text", color = color, fontSize = 12.sp)
     }
 }
 

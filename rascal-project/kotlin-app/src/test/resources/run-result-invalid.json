@@ -4,6 +4,13 @@
   "parseOk": false,
   "typeCheckOk": false,
   "semanticOk": false,
+  "phases": {
+    "read": "ok",
+    "parse": "failed",
+    "ast": "notRun",
+    "typeCheck": "notRun",
+    "execution": "notRun"
+  },
   "typeErrors": [],
   "semanticErrors": [],
   "output": [],

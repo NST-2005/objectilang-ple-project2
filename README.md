@@ -58,7 +58,10 @@ Desde `rascal-project` en macOS o Linux se puede indicar una ruta de salida opci
 java -jar rascal-shell-stable.jar objectilang::RunnerJson Pruebas-p3/genericos.ol /tmp/objectilang.json
 ```
 
-El runner emite el mismo JSON por la salida estándar, que usa la aplicación Kotlin.
+La aplicación Kotlin usa `VeriLangService.kt` para pedir al runner un archivo JSON temporal.
+Espera a que Rascal termine, lee el archivo y muestra el resultado. Los mensajes del
+proceso se guardan aparte para poder explicar un fallo de ejecución. En Objectilang
+la lista de declaraciones reúne los objetos y métodos definidos en el archivo.
 Los campos `parseOk`, `typeCheckOk`, `semanticOk`, `astRepresentation` y
 `declarations` siguen disponibles. El JSON también incluye estos campos:
 

@@ -2,6 +2,7 @@ package milang.model
 
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -19,6 +20,7 @@ class RunResultTest {
         assertTrue(result.parseOk)
         assertTrue(result.typeCheckOk)
         assertTrue(result.semanticOk)
+        assertEquals(PhaseStatus.OK, result.phaseStatus("parse", result.parseOk))
         assertTrue(result.output.contains("5"))
     }
 
@@ -28,6 +30,8 @@ class RunResultTest {
 
         assertFalse(result.success)
         assertFalse(result.parseOk)
+        assertEquals(PhaseStatus.FAILED, result.phaseStatus("parse", result.parseOk))
+        assertEquals(PhaseStatus.NOT_RUN, result.phaseStatus("typeCheck", result.typeCheckOk))
         assertTrue(result.error.contains("parsing"))
         assertTrue(result.output.isEmpty())
     }
