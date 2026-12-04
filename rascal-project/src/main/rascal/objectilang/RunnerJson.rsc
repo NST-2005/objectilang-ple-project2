@@ -17,6 +17,12 @@ import String;
 private str resultadoValor(value valor) = "<valor>";
 
 private list[str] ejecutar(Program programa) {
+        programa = bottom-up visit (programa) {
+        case callExp(identifier("print"), list[Expression] args)
+            => callExp(identifier("objlCapturar"), args)
+        case callExp(identifier("println"), list[Expression] args)
+            => callExp(identifier("objlCapturarLinea"), args)
+    };
     if (program(list[Declaration] antes,
                mainMethod(block(list[Statement] instrucciones)),
                list[Declaration] despues) := programa) {
@@ -25,6 +31,16 @@ private list[str] ejecutar(Program programa) {
     entorno.eval(#value, "import IO;");
     entorno.eval(#value, "import Node;");
     entorno.eval(#value, "import String;");
+
+    entorno.eval(#value, "list[str] objlSalida = [];");
+    entorno.eval(#value,
+        "void objlCapturar(list[value] argumentos) {
+            '    objlSalida += [\"\<valor\>\" | value valor \<- argumentos];
+                '}");
+    entorno.eval(#value,
+        "void objlCapturarLinea(list[value] argumentos) {
+        '    objlCapturar(argumentos);
+        '}");
 
     list[Declaration] declaraciones = antes + despues;
     map[str, ObjectDecl] objetos = (objeto.name: objeto |
@@ -59,30 +75,23 @@ private list[str] ejecutar(Program programa) {
         '    return exponente % 2 == 0 ? cuadrado : base * cuadrado;
         '}");
 
-    list[str] salida = [];
+    list[str] resultadoFinal = [];
     int cantidad = size(instrucciones);
     for (int indice <- [0..cantidad]) {
         Statement instruccion = instrucciones[indice];
-        if (stmtExp(callExp(identifier("print"), list[Expression] argumentos)) := instruccion) {
-            for (Expression argumento <- argumentos) {
-                Result[value] resultado = entorno.eval(#value, generarExpresion(argumento) + ";");
-                if (result(value valor) := resultado) salida += resultadoValor(valor);
-            }
-        } else if (stmtExp(callExp(identifier("println"), list[Expression] argumentos)) := instruccion) {
-            for (Expression argumento <- argumentos) {
-                Result[value] resultado = entorno.eval(#value, generarExpresion(argumento) + ";");
-                if (result(value valor) := resultado) salida += resultadoValor(valor);
-            }
-        } else if (stmtExp(Expression expresion) := instruccion) {
+        if (stmtExp(Expression expresion) := instruccion) {
             Result[value] resultado = entorno.eval(#value, generarExpresion(expresion) + ";");
             if (indice == cantidad - 1, result(value valor) := resultado) {
-                salida += resultadoValor(valor);
+                resultadoFinal = [resultadoValor(valor)];
             }
         } else {
             entorno.eval(#value, generarDeclaracion(instruccion));
         }
     }
-    return salida;
+    if (result(list[str] mensajes) := entorno.eval(#list[str], "objlSalida;")) {
+        return mensajes + resultadoFinal;
+    }
+    return resultadoFinal;
     }
     return ["La ejecución de objetos y métodos no pudo iniciar."];
 }

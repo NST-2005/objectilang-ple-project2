@@ -347,6 +347,12 @@ str generarExpresion(
 str generarExpresion(callExp(identifier("print"), [Expression argumento])) =
     "print(<generarExpresion(argumento)>)";
 
+str generarExpresion(callExp(identifier("objlCapturar"), list[Expression] argumentos))
+    = "objlCapturar([<generarArgumentos(argumentos)>])";
+
+str generarExpresion(callExp(identifier("objlCapturarLinea"), list[Expression] argumentos))
+    = "objlCapturarLinea([<generarArgumentos(argumentos)>])";
+
 str generarExpresion(callExp(identifier("println"), [Expression argumento])) =
     "println(<generarExpresion(argumento)>)";
 
