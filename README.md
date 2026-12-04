@@ -1,33 +1,45 @@
-# Objectilang PLE Project 2
+# Objectilang — Proyecto 4
 
 Proyecto Objectilang desarrollado por Natalia Salazar Tena y Juan Diego Montañez.
 
-## Aplicacion Kotlin
+## Aplicación Kotlin
 
-La interfaz grafica se encuentra en `rascal-project/kotlin-app`.
+La interfaz gráfica se encuentra en `rascal-project/kotlin-app`.
 
 ### Requisitos
 
-- Java 11 o superior. Java 17 recomendado.
-- Gradle incluido mediante el wrapper del proyecto.
+- Java 21. La aplicación se verificó en macOS con esta versión.
+- Gradle 8.10.2 incluido mediante el Gradle Wrapper.
 - JAR estable de Rascal: `rascal-project/rascal-shell-stable.jar`.
 
 No es necesario instalar Gradle globalmente.
 
-### Ejecucion
+### Ejecución en macOS
 
-Desde la raiz del repositorio:
+Con Java 21 instalado, ejecuta desde la raíz del repositorio:
+
+```bash
+export JAVA_HOME=$(/usr/libexec/java_home -v 21)
+export PATH="$JAVA_HOME/bin:$PATH"
+cd rascal-project/kotlin-app
+bash gradlew run
+```
+
+### Ejecución en Windows
+
+Con Java 21 configurado, ejecuta desde la raíz del repositorio en PowerShell:
 
 ```powershell
 cd rascal-project/kotlin-app
 .\gradlew.bat run
 ```
 
-1. Pulse **Buscar** y seleccione un archivo `.ol`.
-2. Pulse **Correr**.
-3. La interfaz mostrara el estado de parsing, tipos y semantica, el AST, las declaraciones y la salida.
+### Uso de la interfaz
 
-### Compilacion y pruebas
+1. Haz clic en **Buscar** y selecciona un archivo `.ol` de `rascal-project/Pruebas-p3`. También puedes escribir `suma.ol` en la barra.
+2. Pulsa **Correr**. Para `suma.ol`, debe aparecer **Parse: OK** y `5` en **Output**.
+
+### Compilación y pruebas
 
 ```powershell
 cd rascal-project/kotlin-app
@@ -41,16 +53,16 @@ cd rascal-project
 mvn test
 ```
 
-## Ejecucion directa de Rascal
+## Ejecución directa de Rascal
 
-El modulo JSON se puede ejecutar directamente:
+Desde la raíz del repositorio, ejecuta el módulo para guardar el resultado en `rascal-project/resultado.json`:
 
 ```powershell
 cd rascal-project
-java "-Dfile.encoding=UTF-8" "-Drascal.projectPath=<ruta>/src/main/rascal" -jar rascal-shell-stable.jar objectilang::RunnerJson "<ruta>/Pruebas-p3/suma.ol"
+java -jar rascal-shell-stable.jar objectilang::RunnerJson Pruebas-p3/suma.ol resultado.json
 ```
 
-La aplicacion utiliza `objectilang::RunnerJson` fuera del hilo de la interfaz mediante `Dispatchers.IO`. El boton **Correr** permanece deshabilitado mientras hay una ejecucion activa.
+La aplicación utiliza `objectilang::RunnerJson` fuera del hilo de la interfaz mediante `Dispatchers.IO`. El botón **Correr** permanece deshabilitado mientras hay una ejecución activa.
 
 Desde `rascal-project` en macOS o Linux se puede indicar una ruta de salida opcional:
 
