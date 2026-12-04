@@ -1,0 +1,565 @@
+{
+  "success": true,
+  "typeErrors": [],
+  "typeCheckOk": true,
+  "semanticErrors": [],
+  "codigoFormateado": "",
+  "phases": {
+    "ast": "ok",
+    "typeCheck": "ok",
+    "parse": "ok",
+    "read": "ok",
+    "execution": "ok"
+  },
+  "declarations": [
+    "object Contenedor"
+  ],
+  "output": [
+    "hola 8"
+  ],
+  "resumen": "",
+  "semanticOk": true,
+  "ast": {
+    "_constructor": "program",
+    "beforeMain": [
+      {
+        "_constructor": "declObject",
+        "object": {
+          "_constructor": "objectDecl",
+          "name": "Contenedor",
+          "typeParams": [
+            {
+              "_constructor": "typeParam",
+              "name": "T",
+              "variance": {
+                "_constructor": "invariant"
+              },
+              "src": {
+                "scheme": "cwd",
+                "authority": "",
+                "path": "/Pruebas-p3/genericos.ol",
+                "offset": 18,
+                "length": 1,
+                "begin": [
+                  1,
+                  18
+                ],
+                "end": [
+                  1,
+                  19
+                ]
+              }
+            }
+          ],
+          "parents": [],
+          "constructorParams": [
+            {
+              "_constructor": "constructorParam",
+              "modifier": {
+                "_constructor": "valMod"
+              },
+              "name": "contenido",
+              "declaredType": {
+                "_constructor": "typeRef",
+                "name": "T",
+                "typeArgs": [],
+                "src": {
+                  "scheme": "cwd",
+                  "authority": "",
+                  "path": "/Pruebas-p3/genericos.ol",
+                  "offset": 36,
+                  "length": 1,
+                  "begin": [
+                    1,
+                    36
+                  ],
+                  "end": [
+                    1,
+                    37
+                  ]
+                }
+              }
+            }
+          ],
+          "src": {
+            "scheme": "cwd",
+            "authority": "",
+            "path": "/Pruebas-p3/genericos.ol",
+            "offset": 0,
+            "length": 38,
+            "begin": [
+              1,
+              0
+            ],
+            "end": [
+              1,
+              38
+            ]
+          },
+          "parentSources": []
+        }
+      }
+    ],
+    "mainMethod": {
+      "_constructor": "mainMethod",
+      "body": {
+        "_constructor": "block",
+        "statements": [
+          {
+            "_constructor": "variableDeclSinTipo",
+            "modifier": {
+              "_constructor": "valMod"
+            },
+            "name": "numero",
+            "initialValue": {
+              "_constructor": "objectCreation",
+              "objectType": {
+                "_constructor": "typeRef",
+                "name": "Contenedor",
+                "typeArgs": [
+                  {
+                    "_constructor": "typeRef",
+                    "name": "Int",
+                    "typeArgs": [],
+                    "src": {
+                      "scheme": "cwd",
+                      "authority": "",
+                      "path": "/Pruebas-p3/genericos.ol",
+                      "offset": 86,
+                      "length": 3,
+                      "begin": [
+                        4,
+                        32
+                      ],
+                      "end": [
+                        4,
+                        35
+                      ]
+                    }
+                  }
+                ],
+                "src": {
+                  "scheme": "cwd",
+                  "authority": "",
+                  "path": "/Pruebas-p3/genericos.ol",
+                  "offset": 75,
+                  "length": 15,
+                  "begin": [
+                    4,
+                    21
+                  ],
+                  "end": [
+                    4,
+                    36
+                  ]
+                }
+              },
+              "arguments": [
+                {
+                  "_constructor": "integerLiteral",
+                  "number": 7,
+                  "src": {
+                    "scheme": "cwd",
+                    "authority": "",
+                    "path": "/Pruebas-p3/genericos.ol",
+                    "offset": 91,
+                    "length": 1,
+                    "begin": [
+                      4,
+                      37
+                    ],
+                    "end": [
+                      4,
+                      38
+                    ]
+                  }
+                }
+              ],
+              "overrides": [],
+              "src": {
+                "scheme": "cwd",
+                "authority": "",
+                "path": "/Pruebas-p3/genericos.ol",
+                "offset": 71,
+                "length": 22,
+                "begin": [
+                  4,
+                  17
+                ],
+                "end": [
+                  4,
+                  39
+                ]
+              }
+            },
+            "src": {
+              "scheme": "cwd",
+              "authority": "",
+              "path": "/Pruebas-p3/genericos.ol",
+              "offset": 58,
+              "length": 35,
+              "begin": [
+                4,
+                4
+              ],
+              "end": [
+                4,
+                39
+              ]
+            }
+          },
+          {
+            "_constructor": "variableDecl",
+            "modifier": {
+              "_constructor": "valMod"
+            },
+            "name": "texto",
+            "declaredType": {
+              "_constructor": "typeRef",
+              "name": "Contenedor",
+              "typeArgs": [
+                {
+                  "_constructor": "typeRef",
+                  "name": "String",
+                  "typeArgs": [],
+                  "src": {
+                    "scheme": "cwd",
+                    "authority": "",
+                    "path": "/Pruebas-p3/genericos.ol",
+                    "offset": 121,
+                    "length": 6,
+                    "begin": [
+                      5,
+                      26
+                    ],
+                    "end": [
+                      5,
+                      32
+                    ]
+                  }
+                }
+              ],
+              "src": {
+                "scheme": "cwd",
+                "authority": "",
+                "path": "/Pruebas-p3/genericos.ol",
+                "offset": 110,
+                "length": 18,
+                "begin": [
+                  5,
+                  15
+                ],
+                "end": [
+                  5,
+                  33
+                ]
+              }
+            },
+            "initialValue": {
+              "_constructor": "objectCreation",
+              "objectType": {
+                "_constructor": "typeRef",
+                "name": "Contenedor",
+                "typeArgs": [
+                  {
+                    "_constructor": "typeRef",
+                    "name": "String",
+                    "typeArgs": [],
+                    "src": {
+                      "scheme": "cwd",
+                      "authority": "",
+                      "path": "/Pruebas-p3/genericos.ol",
+                      "offset": 146,
+                      "length": 6,
+                      "begin": [
+                        5,
+                        51
+                      ],
+                      "end": [
+                        5,
+                        57
+                      ]
+                    }
+                  }
+                ],
+                "src": {
+                  "scheme": "cwd",
+                  "authority": "",
+                  "path": "/Pruebas-p3/genericos.ol",
+                  "offset": 135,
+                  "length": 18,
+                  "begin": [
+                    5,
+                    40
+                  ],
+                  "end": [
+                    5,
+                    58
+                  ]
+                }
+              },
+              "arguments": [
+                {
+                  "_constructor": "stringLiteral",
+                  "content": "hola",
+                  "src": {
+                    "scheme": "cwd",
+                    "authority": "",
+                    "path": "/Pruebas-p3/genericos.ol",
+                    "offset": 154,
+                    "length": 6,
+                    "begin": [
+                      5,
+                      59
+                    ],
+                    "end": [
+                      5,
+                      65
+                    ]
+                  }
+                }
+              ],
+              "overrides": [],
+              "src": {
+                "scheme": "cwd",
+                "authority": "",
+                "path": "/Pruebas-p3/genericos.ol",
+                "offset": 131,
+                "length": 30,
+                "begin": [
+                  5,
+                  36
+                ],
+                "end": [
+                  5,
+                  66
+                ]
+              }
+            },
+            "src": {
+              "scheme": "cwd",
+              "authority": "",
+              "path": "/Pruebas-p3/genericos.ol",
+              "offset": 99,
+              "length": 62,
+              "begin": [
+                5,
+                4
+              ],
+              "end": [
+                5,
+                66
+              ]
+            }
+          },
+          {
+            "_constructor": "stmtExp",
+            "expr": {
+              "_constructor": "interpolatedStringExp",
+              "interpolatedText": {
+                "_constructor": "interpolatedString",
+                "parts": [
+                  {
+                    "_constructor": "stringInterpolation",
+                    "expr": {
+                      "_constructor": "memberAccess",
+                      "receiver": {
+                        "_constructor": "identifier",
+                        "name": "texto",
+                        "src": {
+                          "scheme": "cwd",
+                          "authority": "",
+                          "path": "/Pruebas-p3/genericos.ol",
+                          "offset": 170,
+                          "length": 5,
+                          "begin": [
+                            6,
+                            7
+                          ],
+                          "end": [
+                            6,
+                            12
+                          ]
+                        }
+                      },
+                      "memberName": "contenido",
+                      "src": {
+                        "scheme": "cwd",
+                        "authority": "",
+                        "path": "/Pruebas-p3/genericos.ol",
+                        "offset": 170,
+                        "length": 15,
+                        "begin": [
+                          6,
+                          7
+                        ],
+                        "end": [
+                          6,
+                          22
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "_constructor": "stringText",
+                    "content": " "
+                  },
+                  {
+                    "_constructor": "stringInterpolation",
+                    "expr": {
+                      "_constructor": "addExp",
+                      "left": {
+                        "_constructor": "memberAccess",
+                        "receiver": {
+                          "_constructor": "identifier",
+                          "name": "numero",
+                          "src": {
+                            "scheme": "cwd",
+                            "authority": "",
+                            "path": "/Pruebas-p3/genericos.ol",
+                            "offset": 189,
+                            "length": 6,
+                            "begin": [
+                              6,
+                              26
+                            ],
+                            "end": [
+                              6,
+                              32
+                            ]
+                          }
+                        },
+                        "memberName": "contenido",
+                        "src": {
+                          "scheme": "cwd",
+                          "authority": "",
+                          "path": "/Pruebas-p3/genericos.ol",
+                          "offset": 189,
+                          "length": 16,
+                          "begin": [
+                            6,
+                            26
+                          ],
+                          "end": [
+                            6,
+                            42
+                          ]
+                        }
+                      },
+                      "right": {
+                        "_constructor": "integerLiteral",
+                        "number": 1,
+                        "src": {
+                          "scheme": "cwd",
+                          "authority": "",
+                          "path": "/Pruebas-p3/genericos.ol",
+                          "offset": 208,
+                          "length": 1,
+                          "begin": [
+                            6,
+                            45
+                          ],
+                          "end": [
+                            6,
+                            46
+                          ]
+                        }
+                      },
+                      "src": {
+                        "scheme": "cwd",
+                        "authority": "",
+                        "path": "/Pruebas-p3/genericos.ol",
+                        "offset": 189,
+                        "length": 20,
+                        "begin": [
+                          6,
+                          26
+                        ],
+                        "end": [
+                          6,
+                          46
+                        ]
+                      }
+                    }
+                  }
+                ]
+              },
+              "src": {
+                "scheme": "cwd",
+                "authority": "",
+                "path": "/Pruebas-p3/genericos.ol",
+                "offset": 167,
+                "length": 44,
+                "begin": [
+                  6,
+                  4
+                ],
+                "end": [
+                  6,
+                  48
+                ]
+              }
+            },
+            "src": {
+              "scheme": "cwd",
+              "authority": "",
+              "path": "/Pruebas-p3/genericos.ol",
+              "offset": 167,
+              "length": 44,
+              "begin": [
+                6,
+                4
+              ],
+              "end": [
+                6,
+                48
+              ]
+            }
+          }
+        ],
+        "src": {
+          "scheme": "cwd",
+          "authority": "",
+          "path": "/Pruebas-p3/genericos.ol",
+          "offset": 52,
+          "length": 161,
+          "begin": [
+            3,
+            12
+          ],
+          "end": [
+            7,
+            1
+          ]
+        }
+      }
+    },
+    "afterMain": [],
+    "src": {
+      "scheme": "cwd",
+      "authority": "",
+      "path": "/Pruebas-p3/genericos.ol",
+      "offset": 0,
+      "length": 213,
+      "begin": [
+        1,
+        0
+      ],
+      "end": [
+        7,
+        1
+      ]
+    }
+  },
+  "error": "",
+  "declarationDetails": [
+    {
+      "name": "Contenedor",
+      "kind": "object"
+    }
+  ],
+  "diagnostics": [],
+  "module": "Objectilang",
+  "astRepresentation": "program([declObject(objectDecl(\"Contenedor\",[typeParam(\"T\",invariant(),src=|cwd:///Pruebas-p3/genericos.ol|(18,1,<1,18>,<1,19>))],[],[constructorParam(valMod(),\"contenido\",typeRef(\"T\",[],src=|cwd:///Pruebas-p3/genericos.ol|(36,1,<1,36>,<1,37>)))],src=|cwd:///Pruebas-p3/genericos.ol|(0,38,<1,0>,<1,38>),parentSources=[]))],mainMethod(block([variableDeclSinTipo(valMod(),\"numero\",objectCreation(typeRef(\"Contenedor\",[typeRef(\"Int\",[],src=|cwd:///Pruebas-p3/genericos.ol|(86,3,<4,32>,<4,35>))],src=|cwd:///Pruebas-p3/genericos.ol|(75,15,<4,21>,<4,36>)),[integerLiteral(7,src=|cwd:///Pruebas-p3/genericos.ol|(91,1,<4,37>,<4,38>))],[],src=|cwd:///Pruebas-p3/genericos.ol|(71,22,<4,17>,<4,39>)),src=|cwd:///Pruebas-p3/genericos.ol|(58,35,<4,4>,<4,39>)),variableDecl(valMod(),\"texto\",typeRef(\"Contenedor\",[typeRef(\"String\",[],src=|cwd:///Pruebas-p3/genericos.ol|(121,6,<5,26>,<5,32>))],src=|cwd:///Pruebas-p3/genericos.ol|(110,18,<5,15>,<5,33>)),objectCreation(typeRef(\"Contenedor\",[typeRef(\"String\",[],src=|cwd:///Pruebas-p3/genericos.ol|(146,6,<5,51>,<5,57>))],src=|cwd:///Pruebas-p3/genericos.ol|(135,18,<5,40>,<5,58>)),[stringLiteral(\"hola\",src=|cwd:///Pruebas-p3/genericos.ol|(154,6,<5,59>,<5,65>))],[],src=|cwd:///Pruebas-p3/genericos.ol|(131,30,<5,36>,<5,66>)),src=|cwd:///Pruebas-p3/genericos.ol|(99,62,<5,4>,<5,66>)),stmtExp(interpolatedStringExp(interpolatedString([stringInterpolation(memberAccess(identifier(\"texto\",src=|cwd:///Pruebas-p3/genericos.ol|(170,5,<6,7>,<6,12>)),\"contenido\",src=|cwd:///Pruebas-p3/genericos.ol|(170,15,<6,7>,<6,22>))),stringText(\" \"),stringInterpolation(addExp(memberAccess(identifier(\"numero\",src=|cwd:///Pruebas-p3/genericos.ol|(189,6,<6,26>,<6,32>)),\"contenido\",src=|cwd:///Pruebas-p3/genericos.ol|(189,16,<6,26>,<6,42>)),integerLiteral(1,src=|cwd:///Pruebas-p3/genericos.ol|(208,1,<6,45>,<6,46>)),src=|cwd:///Pruebas-p3/genericos.ol|(189,20,<6,26>,<6,46>)))]),src=|cwd:///Pruebas-p3/genericos.ol|(167,44,<6,4>,<6,48>)),src=|cwd:///Pruebas-p3/genericos.ol|(167,44,<6,4>,<6,48>))],src=|cwd:///Pruebas-p3/genericos.ol|(52,161,<3,12>,<7,1>))),[],src=|cwd:///Pruebas-p3/genericos.ol|(0,213,<1,0>,<7,1>))",
+  "parseOk": true
+}

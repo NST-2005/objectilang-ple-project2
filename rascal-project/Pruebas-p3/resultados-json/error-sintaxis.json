@@ -1,0 +1,44 @@
+{
+  "semanticOk": false,
+  "success": false,
+  "typeErrors": [],
+  "typeCheckOk": false,
+  "semanticErrors": [],
+  "codigoFormateado": "",
+  "phases": {
+    "ast": "notRun",
+    "typeCheck": "notRun",
+    "parse": "failed",
+    "read": "ok",
+    "execution": "notRun"
+  },
+  "declarations": [],
+  "output": [],
+  "resumen": "",
+  "error": "Error de parsing: ParseError(|cwd:///Pruebas-p3/prueba-parser-invalido.ol|(30,1,<2,16>,<2,17>))",
+  "declarationDetails": [],
+  "diagnostics": [
+    {
+      "message": "Error de parsing: ParseError(|cwd:///Pruebas-p3/prueba-parser-invalido.ol|(30,1,<2,16>,<2,17>))",
+      "location": {
+        "scheme": "cwd",
+        "authority": "",
+        "path": "/Pruebas-p3/prueba-parser-invalido.ol",
+        "offset": 30,
+        "length": 1,
+        "begin": [
+          2,
+          16
+        ],
+        "end": [
+          2,
+          17
+        ]
+      },
+      "phase": "parse"
+    }
+  ],
+  "module": "Objectilang",
+  "astRepresentation": "",
+  "parseOk": false
+}

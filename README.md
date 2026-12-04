@@ -51,3 +51,25 @@ java "-Dfile.encoding=UTF-8" "-Drascal.projectPath=<ruta>/src/main/rascal" -jar 
 ```
 
 La aplicacion utiliza `objectilang::RunnerJson` fuera del hilo de la interfaz mediante `Dispatchers.IO`. El boton **Correr** permanece deshabilitado mientras hay una ejecucion activa.
+
+Desde `rascal-project` en macOS o Linux se puede indicar una ruta de salida opcional:
+
+```bash
+java -jar rascal-shell-stable.jar objectilang::RunnerJson Pruebas-p3/genericos.ol /tmp/objectilang.json
+```
+
+El runner emite el mismo JSON por la salida estándar, que usa la aplicación Kotlin.
+Los campos `parseOk`, `typeCheckOk`, `semanticOk`, `astRepresentation` y
+`declarations` siguen disponibles. El JSON también incluye estos campos:
+
+- `phases` indica si la lectura, el análisis sintáctico, la conversión a AST, la
+  verificación de tipos y la ejecución terminaron en `ok`, `failed` o `notRun`.
+- `ast` contiene los nodos completos con su campo `_constructor`. Se incluye
+  desde que se construye, incluso si falla la verificación de tipos.
+- `declarationDetails` contiene los campos `kind` y `name` de los objetos y métodos.
+- `diagnostics` incluye la fase, el mensaje y la ubicación. Cuando Rascal conoce
+  la posición, `location.begin` y `location.end` contienen la línea y columna
+  (líneas desde 1, columnas desde 0).
+
+Los resultados de ejemplo están en [valido.json](rascal-project/Pruebas-p3/resultados-json/valido.json)
+y [error-sintaxis.json](rascal-project/Pruebas-p3/resultados-json/error-sintaxis.json).

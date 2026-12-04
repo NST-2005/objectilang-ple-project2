@@ -7,45 +7,12 @@ import Generador;
 import TypeChecker;
 import Message;
 import IO;
+import Exception;
+import ParseTree;
+import lang::json::IO;
 import util::Eval;
 import List;
 import String;
-
-str esc(str texto) =
-    replaceAll(replaceAll(replaceAll(replaceAll(
-        texto, "\\", "\\\\"), "\"", "\\\""), "\n", "\\n"), "\t", "\\t");
-
-str jsonArr(list[str] elementos) =
-    "[<intercalate(", ", [ "\"<esc(elemento)>\"" | str elemento <- elementos ])>]";
-
-str jsonResult(
-    bool success,
-    str modulo,
-    bool parseOk,
-    bool typeCheckOk,
-    bool semanticOk,
-    list[str] typeErrors,
-    list[str] semanticErrors,
-    list[str] output,
-    str error,
-    str codigoFormateado,
-    str resumen,
-    str astRepresentation,
-    list[str] declarations
-) =
-    "{\"success\":<success>,"
-    + "\"module\":\"<esc(modulo)>\","
-    + "\"parseOk\":<parseOk>,"
-    + "\"typeCheckOk\":<typeCheckOk>,"
-    + "\"semanticOk\":<semanticOk>,"
-    + "\"typeErrors\":<jsonArr(typeErrors)>,"
-    + "\"semanticErrors\":<jsonArr(semanticErrors)>,"
-    + "\"output\":<jsonArr(output)>,"
-    + "\"error\":\"<esc(error)>\","
-    + "\"codigoFormateado\":\"<esc(codigoFormateado)>\","
-    + "\"resumen\":\"<esc(resumen)>\","
-    + "\"astRepresentation\":\"<esc(astRepresentation)>\","
-    + "\"declarations\":<jsonArr(declarations)>}";
 
 private str resultadoValor(value valor) = "<valor>";
 
@@ -120,74 +87,127 @@ private list[str] ejecutar(Program programa) {
     return ["La ejecución de objetos y métodos no pudo iniciar."];
 }
 
-list[str] declaracionesDe(Program programa) =
-    [
-        "object <objeto.name>"
-        | declObject(ObjectDecl objeto) <- programa.beforeMain + programa.afterMain
-    ]
-    + [
-        "method <metodo.objectName>.<metodo.methodName>"
-        | declMethod(MethodAssign metodo) <- programa.beforeMain + programa.afterMain
-    ];
+private map[str, str] describir(declObject(ObjectDecl objeto)) =
+    ("kind": "object", "name": objeto.name);
 
-void main(list[str] args) {
+private map[str, str] describir(declMethod(MethodAssign metodo)) =
+    ("kind": "method", "name": "<metodo.objectName>.<metodo.methodName>");
+
+private loc archivoDe(str ruta) {
+    if (startsWith(ruta, "/")) return |file:///| + ruta;
+    if (/^[A-Za-z]:/ := ruta || startsWith(ruta, "\\\\")) {
+        return |file:///| + replaceAll(ruta, "\\", "/");
+    }
+    return |cwd:///| + ruta;
+}
+
+private map[str, value] diagnostico(str fase, str mensaje, loc sitio) =
+    ("phase": fase, "message": mensaje, "location": sitio);
+
+private map[str, value] procesar(list[str] args) {
+    map[str, str] fases = (
+        "read": "notRun", "parse": "notRun", "ast": "notRun",
+        "typeCheck": "notRun", "execution": "notRun"
+    );
+    map[str, value] datos = (
+        "success": false, "module": "Objectilang", "parseOk": false,
+        "typeCheckOk": false, "semanticOk": false, "typeErrors": [],
+        "semanticErrors": [], "output": [], "error": "", "codigoFormateado": "",
+        "resumen": "", "astRepresentation": "", "declarations": [],
+        "declarationDetails": [], "diagnostics": [], "phases": fases
+    );
+
+    map[str, value] fallo(str fase, str mensaje, list[map[str, value]] errores) {
+        fases[fase] = "failed";
+        return datos + ("error": mensaje, "diagnostics": errores, "phases": fases);
+    }
+
     if (isEmpty(args)) {
-        println(jsonResult(false, "Objectilang", false, false, false, [],
-            [], [], "No se recibió la ruta del archivo .ol.", "", "", "", []));
-        return;
+        return fallo("read", "No se recibió la ruta del archivo .ol.", []);
     }
 
-    loc archivo;
-    if (startsWith(args[0], "/")) {
-        archivo = |file:///| + args[0];
-    } else if (contains(args[0], ":")) {
-        archivo = |file:///| + replaceAll(args[0], "\\\\", "/");
-    } else {
-        archivo = |cwd:///| + args[0];
-    }
-
+    loc archivo = archivoDe(args[0]);
     str fuente;
     try {
         fuente = readFile(archivo);
-    } catch e: {
-        println(jsonResult(false, "Objectilang", false, false, false, [],
-            [], [], "No se pudo leer el archivo: <e>", "", "", "", []));
-        return;
+        fases["read"] = "ok";
+    }
+    catch e: {
+        str mensaje = "No se pudo leer el archivo: <e>";
+        return fallo("read", mensaje, [diagnostico("read", mensaje, archivo)]);
+    }
+
+    Tree arbol;
+    try {
+        arbol = parseObjectilang(fuente, archivo);
+        fases["parse"] = "ok";
+        datos["parseOk"] = true;
+    }
+    catch ParseError(loc sitio): {
+        str mensaje = "Error de parsing: <ParseError(sitio)>";
+        return fallo("parse", mensaje, [diagnostico("parse", mensaje, sitio)]);
+    }
+    catch e: {
+        str mensaje = "Error de parsing: <e>";
+        return fallo("parse", mensaje, [diagnostico("parse", mensaje, archivo)]);
     }
 
     Program programa;
     try {
-        programa = convertirProgramaCST(parseObjectilang(fuente, archivo));
-    } catch e: {
-        println(jsonResult(false, "Objectilang", false, false, false, [],
-            [], [], "Error de parsing: <e>", "", "", "", []));
-        return;
+        programa = convertirProgramaCST(arbol);
+        fases["ast"] = "ok";
+    }
+    catch e: {
+        str mensaje = "Error al construir el AST: <e>";
+        return fallo("ast", mensaje, [diagnostico("ast", mensaje, archivo)]);
     }
 
-    TModel modelo = analizarPrograma(programa);
-    list[str] erroresTipo = [
-        mensaje
-        | error(str mensaje, loc _) <- getMessages(modelo)
-    ];
-    if (erroresTipo != []) {
-        println(jsonResult(false, "Objectilang", true, false, false,
-            erroresTipo, [], [], "El programa contiene errores de tipos.", "", "", "", []));
-        return;
-    }
+    list[map[str, str]] declaraciones =
+        [describir(d) | Declaration d <- programa.beforeMain + programa.afterMain];
+    datos += (
+        "ast": programa, "astRepresentation": "<programa>",
+        "declarationDetails": declaraciones,
+        "declarations": ["<d["kind"]> <d["name"]>" | map[str, str] d <- declaraciones]
+    );
 
-    list[str] salida;
+    list[map[str, value]] erroresTipo;
     try {
-        salida = ejecutar(programa);
-    } catch str mensaje: {
-        println(jsonResult(false, "Objectilang", true, true, true,
-            [], [], [], "Error en ejecución: <mensaje>", "", "", "", []));
-        return;
-    } catch e: {
-        println(jsonResult(false, "Objectilang", true, true, true,
-            [], [], [], "Error en ejecución: <e>", "", "", "", []));
-        return;
+        TModel modelo = analizarPrograma(programa);
+        erroresTipo = [
+            diagnostico("typeCheck", mensaje, sitio)
+            | Message::error(str mensaje, loc sitio) <- getMessages(modelo)
+        ];
+    }
+    catch e: {
+        str mensaje = "Error al verificar los tipos: <e>";
+        return fallo("typeCheck", mensaje, [diagnostico("typeCheck", mensaje, archivo)]);
     }
 
-    println(jsonResult(true, "Objectilang", true, true, true,
-        [], [], salida, "", "", "", "<programa>", declaracionesDe(programa)));
+    if (erroresTipo != []) {
+        datos["typeErrors"] = [d["message"] | map[str, value] d <- erroresTipo];
+        return fallo("typeCheck", "El programa contiene errores de tipos.", erroresTipo);
+    }
+    fases["typeCheck"] = "ok";
+    datos += ("typeCheckOk": true, "semanticOk": true);
+
+    try {
+        datos["output"] = ejecutar(programa);
+        fases["execution"] = "ok";
+    }
+    catch e: {
+        str mensaje = "Error en ejecución: <e>";
+        return fallo("execution", mensaje, [diagnostico("execution", mensaje, archivo)]);
+    }
+    return datos + ("success": true, "phases": fases);
+}
+
+void main(list[str] args) {
+    map[str, value] datos = procesar(args);
+    str texto = asJSON(datos, explicitConstructorNames = true, unpackedLocations = true,
+        fileLocationsAsPathOnly = false);
+    if (size(args) > 1) {
+        if (!endsWith(args[1], ".json")) throw "Indica un archivo de salida con extensión .json.";
+        writeFile(archivoDe(args[1]), texto);
+    }
+    println(texto);
 }
